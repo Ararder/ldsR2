@@ -24,6 +24,8 @@ navbar:
       menu:
         - text: "Getting started (h2 & rg)"
           href: articles/getting-started.html
+        - text: "S-LDSC from BED files (full workflow)"
+          href: articles/sldsc-from-bed.html
         - text: "Partitioned h2 & cell-type enrichment"
           href: articles/partitioned-heritability.html
         - text: "BED to LD scores, CLI & benchmarks"

@@ -2,7 +2,7 @@
 
 Unified, ultra-fast Rust-backed R package and standalone CLI for **Bulik-Sullivan LDSC / S-LDSC** (both `--l2` / BED + pure-Rust hg38→hg19 liftover LD-score computation **and** `ldsc_h2`, `ldsc_rg`, `ldsc_h2_diff`, `ldsc_rg_diff`, `partition_h2`, `celltype_analysis`, `from_tidyGWAS`, `munge`, `to_rsid`).
 
-Documentation & articles: **https://ararder.github.io/ldsR2/**
+Documentation & articles: **https://ararder.github.io/ldsR2/** · **S-LDSC from BED files**: [Getting Started Guide](https://ararder.github.io/ldsR2/articles/sldsc-from-bed.html) · **1000G EUR Reference**: [ref-1000g-eur-phase3](https://github.com/Ararder/ldsR2/releases/tag/ref-1000g-eur-phase3)
 
 | Interface | What | Where |
 |---|---|---|

@@ -1,0 +1,234 @@
+---
+title: "S-LDSC Getting Started: From BED Files to Heritability Enrichment"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{S-LDSC Getting Started: From BED Files to Heritability Enrichment}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+This guide walks through a complete **stratified LD score regression (S-LDSC)** workflow using `ldsR2`: starting from genomic intervals in `.bed` files (GRCh37/hg19 or GRCh38/hg38), generating binary annotations and stratified LD scores, and testing GWAS heritability enrichment conditioned on the 53-annotation baseline model.
+
+Every step runs **in-process in R** (no Python environment, no external `liftOver` binary, no per-chromosome file wrangling) and finishes in **seconds** across all 22 chromosomes. Equivalent `ldsr2` CLI commands are included for HPC pipelines.
+
+---
+
+## 1. One-Time Setup: Download the 1000G EUR Phase 3 Reference
+
+Regression weights (`eur_w_ld`, `1000G_Phase3_weights_hm3_no_MHC`) and the common-SNP mask are already bundled inside `ldsR2`. To compute **new LD scores from BED files** and condition on the standard baseline model, download the pre-formatted open-source 1000 Genomes EUR Phase 3 reference bundle once:
+
+```sh
+mkdir -p ref && cd ref
+
+# 1. Pre-packed 1000G EUR Phase 3 genotypes (chr 1-22, GRCh37/hg19, 489 EUR,
+#    9,997,231 SNPs, HapMap3 print-SNPs pre-indexed)
+curl -fLO https://github.com/Ararder/ldsR2/releases/download/ref-1000g-eur-phase3/1000G_EUR_Phase3_ldscref.tar.gz
+tar -xzf 1000G_EUR_Phase3_ldscref.tar.gz
+
+# 2. 53-annotation baseline v1.2 model in ldsR v2 Parquet format
+curl -fLO https://github.com/Ararder/ldsR2/releases/download/ref-1000g-eur-phase3/baseline_v1.2_ldsr_v2.tar.gz
+tar -xzf baseline_v1.2_ldsr_v2.tar.gz
+
+# 3. (Only if your BED files are in GRCh38/hg38) Official UCSC chain file
+curl -fLO https://hgdownload.soe.ucsc.edu/goldenPath/hg38/liftOver/hg38ToHg19.over.chain.gz
+```
+
+*(Using a different ancestry panel, e.g. EAS or AFR? You can pack any PLINK `.bed/.bim/.fam` panel into `.ldscref` in ~2.5s with `pack_ref(bfile_chr = "panel.{chr}", out = "packed/panel.{chr}.ldscref", print_snps = "hm_snp.txt", chrs = "1-22")`.)*
+
+---
+
+## 2. Prepare Your BED File(s)
+
+`ldsR2` accepts standard UCSC BED files (plain `.bed` or gzipped `.bed.gz`):
+
+- **Coordinates**: 0-based, half-open `[start, end)` — a 1-based PLINK `.bim` SNP at position `BP` overlaps iff `start < BP <= end` (exact parity with `bulik/ldsc/make_annot.py`).
+- **Chromosomes**: both `chr1` and `1` prefixes are accepted; tab- or space-delimited; non-autosomal contigs (`chrX`, `chrY`, `chrM`, patches) are ignored automatically.
+- **Four ways to pass annotations**:
+  1. **Single BED**: `bed = "neuron_peaks.bed.gz"`
+  2. **Directory of BEDs** *(fastest for atlases)*: `bed = "celltype_beds/"` — scores every `*.bed` / `*.bed.gz` in a **single** genotype pass (~2–4s for 20+ cell types).
+  3. **Multi-category BED**: `bed = "all_peaks.bed.gz", bed_label_col = 4` — splits column 4 into separate annotations.
+  4. **Gene set + flank window**: `gene_set_file = "genes.txt", gene_coord_file = "ENSG_coord.txt", windowsize = 100000`.
+
+---
+
+## 3. BED → Annotation + Stratified LD Scores
+
+### GRCh37 / hg19 BEDs
+
+```r
+library(ldsR2)
+
+# Single BED or an entire directory of cell-type BEDs -> ldsR v2 directory
+bed_to_ldscores(
+  bed = "path/to/celltype_beds/",
+  ref_chr = "ref/1000G_EUR_Phase3_ldscref/1000G.EUR.QC.{chr}.ldscref",
+  out = "out/my_atlas_v2",
+  out_format = "ldsr-v2"
+)
+```
+
+### GRCh38 / hg38 BEDs (Built-In Pure-Rust Liftover)
+
+No external `liftOver` binary is needed — pass `genome_build = "hg38"` and the UCSC chain file:
+
+```r
+bed_to_ldscores(
+  bed = "path/to/hg38_celltype_beds/",
+  ref_chr = "ref/1000G_EUR_Phase3_ldscref/1000G.EUR.QC.{chr}.ldscref",
+  genome_build = "hg38",
+  chain = "ref/hg38ToHg19.over.chain.gz",
+  out = "out/my_atlas_v2",
+  out_format = "ldsr-v2"
+)
+```
+
+<details>
+<summary>Equivalent standalone CLI (<code>ldsr2 l2</code>)</summary>
+
+```sh
+ldsr2 l2 \
+  --bed path/to/hg38_celltype_beds/ \
+  --genome-build hg38 \
+  --chain ref/hg38ToHg19.over.chain.gz \
+  --ref-chr "ref/1000G_EUR_Phase3_ldscref/1000G.EUR.QC.{chr}.ldscref" \
+  --out-format ldsr-v2 \
+  --out out/my_atlas_v2
+```
+
+</details>
+
+### Key Scientific Defaults
+
+| Parameter | Default | Notes |
+|---|---|---|
+| LD window (`ld_wind_cm`) | `1` cM | Standard Finucane et al. (2015) S-LDSC window |
+| Regression SNPs | HapMap3 (`1,190,321` SNPs) | Pre-indexed inside `.ldscref` (`--print-snps hm_snp.txt`) |
+| Denominator (`M_5_50`) | Common SNPs (`MAF > 0.05`) | Used automatically by `partition_h2()` / `celltype_analysis()` |
+| Overlapping BED intervals | Merged (`{0, 1}` binary) | Pass `nomerge = TRUE` to score integer overlap counts |
+| Liftover + `windowsize` | Liftover first, pad in hg19 | Avoids dropping peaks whose flanks cross assembly gaps; `min_match = 0.95` |
+
+The output directory `out/my_atlas_v2/` is standard Apache Parquet (`ld/shard_000.parquet`, `annot.parquet`, `annot_ref_bits.parquet`, `meta.json`) — compact (~3.8 MB per annotation) and readable in R (`arrow`), Python (`polars`/`pyarrow`), and `ldsR2`.
+
+Inspect the generated annotations and SNP counts before running regression:
+
+```r
+get_annot_names("out/my_atlas_v2")
+arrow::read_parquet("out/my_atlas_v2/annot.parquet")
+```
+
+---
+
+## 4. Run S-LDSC Regression
+
+First ingest your GWAS summary statistics (either from `tidyGWAS`, or a plain table via `to_rsid() |> munge()`):
+
+```r
+scz <- from_tidyGWAS("path/to/scz/tidyGWAS_hivestyle", n = "EffectiveN")
+# Or from a data.frame with CHR, POS, A1, A2, Z, N:
+# scz <- my_gwas |> to_rsid() |> munge()
+```
+
+### Option A — Cell-Type Specificity (`celltype_analysis`)
+
+Standard when testing a panel of cell types, tissues, or peak sets: each annotation in `ldscore_dir` is tested **one at a time**, conditioned on all 53 annotations in `baseline_v1.2`:
+
+```r
+ct <- celltype_analysis(
+  sumstat = scz,
+  covariate_dir = "ref/baseline_v1.2_ldsr_v2",
+  ldscore_dir = "out/my_atlas_v2",
+  overlapping_annotations = TRUE
+)
+ct
+```
+
+### Option B — Joint Partitioned Heritability (`partition_h2`)
+
+Fits all annotations from all directories **jointly** in a single multivariate S-LDSC model (adjusting enrichment for overlapping annotations):
+
+```r
+ph2 <- partition_h2(
+  sumstat = scz,
+  ldscore_dirs = c("ref/baseline_v1.2_ldsr_v2", "out/my_atlas_v2"),
+  overlapping_annotations = TRUE
+)
+ph2
+```
+
+<details>
+<summary>Equivalent standalone CLI (<code>ldsr2 celltype</code> / <code>ldsr2 partition-h2</code>)</summary>
+
+```sh
+ldsr2 celltype \
+  --sumstats scz/tidyGWAS_hivestyle --munge --n-col EffectiveN \
+  --covariate-dir ref/baseline_v1.2_ldsr_v2 \
+  --ld-dir out/my_atlas_v2 \
+  --overlapping-annotations \
+  --out scz_celltype.tsv
+
+ldsr2 partition-h2 \
+  --sumstats scz/tidyGWAS_hivestyle --munge --n-col EffectiveN \
+  --ld-dirs ref/baseline_v1.2_ldsr_v2,out/my_atlas_v2 \
+  --overlapping-annotations \
+  --out scz_partition_h2.tsv
+```
+
+</details>
+
+---
+
+## 5. Interpreting Results & QC Checklist
+
+| Column | Meaning | When to report |
+|---|---|---|
+| `coef`, `coef_se`, `z` | Conditional per-SNP heritability effect ($\tau_c$) controlling for baseline covariates | **Primary metric for cell-type specificity** (`celltype_analysis`). One-sided enrichment p-value: `pnorm(z, lower.tail = FALSE)`. |
+| `enrich`, `enrich_se` | Marginal heritability enrichment ($\text{Prop}_{h^2} / \text{Prop}_{\text{SNPs}}$), adjusted for overlapping annotations | Useful for summarizing total heritability concentration in an annotation (can be >1 even if not conditionally significant). |
+| `prop_snps`, `prop_h2` | Fraction of common (`MAF > 5%`) SNPs and fraction of SNP-$h^2$ in the annotation | Always inspect `prop_snps` alongside `enrich` and `z`. |
+
+**Quick QC sanity checks before trusting a result:**
+
+1. **Always condition on `baseline_v1.2`**: running a single annotation without baseline covariates conflates cell-type effects with generic coding/promoter/conserved-element enrichment.
+2. **Check annotation size (`m50` / `prop_snps`)**: annotations covering `< 0.1%` of common SNPs (`m50 < ~6,000`) have noisy jackknife SEs; consider expanding peaks (`windowsize`) or merging small tracks.
+3. **Verify genome build**: for `hg38` inputs, check `meta.json` in the output directory — typically `> 95%` of intervals should lift cleanly. Near-zero `m50` almost always means an hg38 BED was scored without `genome_build = "hg38"`.
+4. **MHC region**: excluded automatically by the bundled `1000G_Phase3_weights_hm3_no_MHC` regression weights.
+5. **Extreme-$\chi^2$ filter (`chisq_max`)**: defaults to `NULL` (matching `Ararder/ldsR`). To match legacy `bulik/ldsc` exactly on traits with huge GWAS hits, pass `chisq_max = max(80, 0.001 * max(scz$N))`.
+
+---
+
+## 6. Runnable Mini-Example (Using Bundled Data)
+
+You can verify the full BED → LD-score → S-LDSC pipeline immediately without downloading anything using `ldsr_example_data()`:
+
+```{r mini-example}
+library(ldsR2)
+
+ex <- ldsr_example_data()
+out_dir <- tempfile("mini_peaks_v2_")
+
+# 1. BED -> ldsR v2 annotation + LD scores
+bed_to_ldscores(
+  bed = ex$mini_bed,
+  bfile = ex$mini_bfile,
+  out = out_dir,
+  out_format = "ldsr-v2",
+  ld_wind_cm = 1
+)
+list.files(out_dir, recursive = TRUE)
+get_annot_names(out_dir)
+
+# 2. Load bundled GWAS sumstats and run cell-type enrichment conditioned on baseline
+scz <- from_tidyGWAS(ex$scz_tidygwas)
+celltype_analysis(
+  sumstat = scz,
+  covariate_dir = ex$baseline_v2,
+  ldscore_dir = ex$celltypes_v2,
+  overlapping_annotations = TRUE
+)
+```
