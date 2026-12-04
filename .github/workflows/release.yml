@@ -1,0 +1,120 @@
+name: Release Binaries
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-macos:
+    name: Build macOS (arm64 + x86_64 staticlibs, CLI, R .tgz)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::arrow
+          needs: check
+      - name: Build arm64 + x86_64 staticlibs and arm64 CLI
+        run: |
+          mkdir -p dist
+          cargo build --release --locked --target aarch64-apple-darwin -p ldsr_r_bridge -p ldsr-cli
+          gzip -9 -c target/aarch64-apple-darwin/release/libldsr_r_bridge.a > dist/libldsr_r_bridge-darwin-arm64.a.gz
+          cp target/aarch64-apple-darwin/release/ldsr2 dist/ldsr2-macos-arm64
+
+          cargo build --release --locked --target x86_64-apple-darwin -p ldsr_r_bridge
+          gzip -9 -c target/x86_64-apple-darwin/release/libldsr_r_bridge.a > dist/libldsr_r_bridge-darwin-x86_64.a.gz
+      - name: Build macOS arm64 R binary (.tgz)
+        run: |
+          PKG_VER="$(awk '/^Version:/ {print $2; exit}' DESCRIPTION)"
+          LDSR_FORCE_SOURCE=1 R CMD INSTALL --build --no-multiarch .
+          mv "ldsR2_${PKG_VER}.tgz" "dist/ldsR2_${PKG_VER}_macOS_arm64.tgz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos
+          path: dist/*
+
+  build-linux:
+    name: Build Linux (x86_64 staticlib + CLI)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build Linux x86_64 staticlib and CLI
+        run: |
+          mkdir -p dist
+          cargo build --release --locked -p ldsr_r_bridge -p ldsr-cli
+          gzip -9 -c target/release/libldsr_r_bridge.a > dist/libldsr_r_bridge-linux-x86_64.a.gz
+          cp target/release/ldsr2 dist/ldsr2-linux-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux
+          path: dist/*
+
+  publish:
+    name: Publish GitHub Release + SHA256SUMS
+    needs: [build-macos, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Determine release tag
+        id: tag
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "name=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          else
+            PKG_VER="$(awk '/^Version:/ {print $2; exit}' DESCRIPTION)"
+            echo "name=v${PKG_VER}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: ldsR2 ${{ steps.tag.outputs.name }}
+          generate_release_notes: true
+          files: dist/*
+
+  verify-no-rust-macos:
+    name: Verify zero-Rust MacBook install (macos-latest)
+    needs: [publish]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::testthat, any::arrow
+          needs: check
+      - name: Install from source tarball WITHOUT Rust (prebuilt staticlib download)
+        run: |
+          R CMD build --no-build-vignettes .
+          LDSR_USE_PREBUILT=1 R CMD INSTALL --no-multiarch ldsR2_*.tar.gz
+      - name: Run testthat suite on zero-Rust install
+        run: Rscript -e 'testthat::test_dir("tests/testthat", package = "ldsR2", load_package = "installed", stop_on_failure = TRUE)'

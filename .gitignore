@@ -1,5 +1,6 @@
 /target
 /src/rust/target
+/src/rust/.prebuilt
 /src/*.o
 /src/*.so
 /src/*.dll

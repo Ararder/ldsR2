@@ -1,17 +1,109 @@
 #!/bin/sh
-# Preflight check for Rust toolchain (cargo + rustc >= 1.75) when building ldsR2 from source.
+# Configure script for ldsR2:
+#   1. If Rust (cargo) is available and LDSR_USE_PREBUILT != 1, builds from source.
+#   2. If cargo is missing (or LDSR_USE_PREBUILT=1) and LDSR_FORCE_SOURCE != 1,
+#      downloads the prebuilt static library (libldsr_r_bridge.a) from GitHub Releases
+#      so R users on macOS/Linux can install without installing Rust.
 set -eu
 
 export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 CARGO_BIN="${CARGO:-cargo}"
 
-if ! command -v "$CARGO_BIN" >/dev/null 2>&1; then
+PKG_VER="$(awk '/^Version:/ {print $2; exit}' DESCRIPTION | tr -d '\r')"
+RELEASE_BASE="${LDSR_RELEASE_URL:-https://github.com/Ararder/ldsR2/releases/download/v${PKG_VER}}"
+LIB_DIR="src/rust/target/release"
+LIB_PATH="${LIB_DIR}/libldsr_r_bridge.a"
+MARKER="src/rust/.prebuilt"
+
+rm -f "$MARKER"
+
+HAS_CARGO=0
+if command -v "$CARGO_BIN" >/dev/null 2>&1; then
+  HAS_CARGO=1
+fi
+
+USE_PREBUILT=0
+if [ "${LDSR_FORCE_SOURCE:-0}" = "1" ]; then
+  USE_PREBUILT=0
+elif [ "${LDSR_USE_PREBUILT:-0}" = "1" ] || [ "$HAS_CARGO" -eq 0 ]; then
+  USE_PREBUILT=1
+fi
+
+if [ "$USE_PREBUILT" -eq 1 ] && [ "${LDSR_CARGO_OFFLINE:-0}" != "1" ]; then
+  OS="$(uname -s)"
+  ARCH="$(uname -m)"
+  TARGET=""
+  case "${OS}-${ARCH}" in
+    Darwin-arm64)   TARGET="darwin-arm64" ;;
+    Darwin-x86_64)  TARGET="darwin-x86_64" ;;
+    Linux-x86_64)   TARGET="linux-x86_64" ;;
+    Linux-aarch64)  TARGET="linux-aarch64" ;;
+  esac
+
+  if [ -n "$TARGET" ]; then
+    ASSET="libldsr_r_bridge-${TARGET}.a.gz"
+    URL="${RELEASE_BASE}/${ASSET}"
+    SUM_URL="${RELEASE_BASE}/SHA256SUMS.txt"
+    echo "Rust (cargo) not used; downloading prebuilt static library for ${TARGET}..."
+    echo "  URL: ${URL}"
+    mkdir -p "$LIB_DIR"
+    TMP_GZ="${LIB_DIR}/${ASSET}"
+    TMP_SUM="${LIB_DIR}/SHA256SUMS.txt"
+
+    DOWNLOAD_OK=0
+    if command -v curl >/dev/null 2>&1; then
+      if curl -fsSL --retry 3 "$URL" -o "$TMP_GZ"; then
+        DOWNLOAD_OK=1
+        curl -fsSL "$SUM_URL" -o "$TMP_SUM" 2>/dev/null || rm -f "$TMP_SUM"
+      fi
+    elif command -v Rscript >/dev/null 2>&1; then
+      if Rscript -e "download.file('${URL}', '${TMP_GZ}', mode = 'wb', quiet = TRUE)" 2>/dev/null; then
+        DOWNLOAD_OK=1
+        Rscript -e "download.file('${SUM_URL}', '${TMP_SUM}', mode = 'wb', quiet = TRUE)" 2>/dev/null || rm -f "$TMP_SUM"
+      fi
+    fi
+
+    if [ "$DOWNLOAD_OK" -eq 1 ] && [ -s "$TMP_GZ" ]; then
+      if [ -f "$TMP_SUM" ]; then
+        EXPECTED="$(awk -v f="$ASSET" '$2 == f || $2 == ("*" f) {print $1; exit}' "$TMP_SUM")"
+        if [ -n "$EXPECTED" ]; then
+          ACTUAL=""
+          if command -v shasum >/dev/null 2>&1; then
+            ACTUAL="$(shasum -a 256 "$TMP_GZ" | awk '{print $1}')"
+          elif command -v sha256sum >/dev/null 2>&1; then
+            ACTUAL="$(sha256sum "$TMP_GZ" | awk '{print $1}')"
+          fi
+          if [ -n "$ACTUAL" ] && [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "ERROR: SHA-256 mismatch for ${ASSET} (expected ${EXPECTED}, got ${ACTUAL})." >&2
+            rm -f "$TMP_GZ" "$TMP_SUM"
+            exit 1
+          fi
+          echo "Verified SHA-256 checksum for ${ASSET}."
+        fi
+      fi
+      gzip -dc "$TMP_GZ" > "$LIB_PATH"
+      rm -f "$TMP_GZ" "$TMP_SUM"
+      if [ -s "$LIB_PATH" ]; then
+        touch "$MARKER"
+        echo "Ready to link prebuilt ${LIB_PATH} (no Rust compiler needed)."
+        exit 0
+      fi
+    fi
+    rm -f "$TMP_GZ" "$TMP_SUM" "$LIB_PATH"
+    echo "Warning: could not download prebuilt binary from ${URL}." >&2
+  fi
+fi
+
+if [ "$HAS_CARGO" -eq 0 ]; then
   cat >&2 <<'EOF'
 ------------------------------------------------------------------------
-ERROR: Rust toolchain ('cargo') was not found on PATH.
-ldsR2 compiles its Rust core when installing from source.
+ERROR: Rust toolchain ('cargo') was not found and no prebuilt binary
+could be downloaded for this platform/version.
 
-Install Rust (takes ~30s on macOS / Linux):
+Option 1 (no Rust needed — precompiled binary via R-universe):
+  install.packages("ldsR2", repos = c("https://ararder.r-universe.dev", "https://cloud.r-project.org"))
+
+Option 2 (build from source — install Rust in ~30s):
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 Then restart R (or add ~/.cargo/bin to PATH) and re-run installation.
 ------------------------------------------------------------------------

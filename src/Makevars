@@ -1,11 +1,13 @@
 # Build the Rust static library (workspace member `src/rust`, crate `ldsr_r_bridge`) and link it
-# into ldsR2.so.  The Rust workspace lives at the package root (../Cargo.toml, ../crates/*),
-# so install from a full checkout / tarball:  R CMD INSTALL <repo>.
+# into ldsR2.so.  If ./configure downloaded a prebuilt static library (rust/.prebuilt), cargo
+# compilation is skipped and linking completes in ~1 second without Rust installed.
 #
 # Environment knobs (read by the shell recipe, so this file stays POSIX-make portable):
 #   CARGO                 cargo executable (default: cargo; also searched in $CARGO_HOME/bin, ~/.cargo/bin, Homebrew)
 #   LDSR_CARGO_OFFLINE=1  pass --offline to cargo (vendored / pre-fetched crates)
 #   LDSR_CARGO_FLAGS      extra cargo flags
+#   LDSR_USE_PREBUILT=1   prefer prebuilt GitHub Release staticlib even if cargo is installed
+#   LDSR_FORCE_SOURCE=1   always compile from source with cargo
 #   RUSTFLAGS             honoured by cargo, e.g. "-C target-cpu=native"
 
 PKG_LIBS = rust/target/release/libldsr_r_bridge.a -lpthread -ldl -lm
@@ -15,12 +17,16 @@ all: $(SHLIB)
 $(SHLIB): cargo_build
 
 cargo_build:
-	PATH="$(CARGO_HOME)/bin:$(HOME)/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$$PATH" "$${CARGO:-cargo}" build --release \
-		--manifest-path=rust/Cargo.toml --target-dir=rust/target \
-		$${LDSR_CARGO_OFFLINE:+--offline} $${LDSR_CARGO_FLAGS}
+	@if [ -f rust/.prebuilt ] && [ -s rust/target/release/libldsr_r_bridge.a ]; then \
+		echo "Using prebuilt rust/target/release/libldsr_r_bridge.a"; \
+	else \
+		PATH="$(CARGO_HOME)/bin:$(HOME)/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$$PATH" "$${CARGO:-cargo}" build --release \
+			--manifest-path=rust/Cargo.toml --target-dir=rust/target \
+			$${LDSR_CARGO_OFFLINE:+--offline} $${LDSR_CARGO_FLAGS}; \
+	fi
 
 .PHONY: all cargo_build clean
 
 clean:
-	rm -f $(SHLIB) $(OBJECTS)
+	rm -f $(SHLIB) $(OBJECTS) rust/.prebuilt
 	rm -rf rust/target

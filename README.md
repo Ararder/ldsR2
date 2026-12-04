@@ -12,21 +12,27 @@ Documentation & articles: **https://ararder.github.io/ldsR2/**
 
 ---
 
-## Install in R (macOS & Linux)
+## Install in R (macOS & Linux — No Rust Required!)
 
-Requires Rust (`cargo` / `rustc >= 1.75`) and a standard C compiler (Xcode Command Line Tools on macOS; `build-essential` on Linux):
+**Option 1 — Precompiled binary via R-universe (fastest, zero Rust & zero compiler needed):**
 
-```sh
-# Install Rust in ~30 seconds if you don't already have it
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```r
+install.packages(
+  "ldsR2",
+  repos = c("https://ararder.r-universe.dev", "https://cloud.r-project.org")
+)
 ```
 
-Then install `ldsR2` from GitHub:
+**Option 2 — Direct from GitHub (also works without Rust!):**
+
+If Rust (`cargo`) is not installed, `./configure` automatically downloads the matching verified prebuilt static library (`darwin-arm64`, `darwin-x86_64`, or `linux-x86_64`) from [GitHub Releases](https://github.com/Ararder/ldsR2/releases) and links `ldsR2.so` in ~2 seconds:
 
 ```r
 pak::pak("Ararder/ldsR2")
 # or: remotes::install_github("Ararder/ldsR2")
 ```
+
+*(If Rust `>= 1.75` is installed, `pak` / `R CMD INSTALL` compiles from source automatically; set `LDSR_USE_PREBUILT=1` to skip compiling or `LDSR_FORCE_SOURCE=1` to always compile from source.)*
 
 ## 30-Second Quickstart (No External Files Needed)
 

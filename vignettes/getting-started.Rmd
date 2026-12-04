@@ -16,22 +16,25 @@ knitr::opts_chunk$set(
 
 `ldsR2` is an in-process Rust-backed rewrite of **Bulik-Sullivan LDSC / S-LDSC** designed as a high-speed companion to `ldsR` (both packages can be installed side by side). It runs natively inside your R session via a zero-copy C interface—no Python environment, no external subprocesses, and `0.02 ms` cold load for the bundled pre-indexed HapMap3 reference panels.
 
-## Installation
+## Installation (No Rust Required)
 
-You need a Rust toolchain (`cargo` / `rustc >= 1.75`) and a standard C compiler (Xcode Command Line Tools on macOS; `build-essential` on Linux).
-
-```sh
-# Install Rust in ~30 seconds if you don't already have it
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-```
-
-Then install `ldsR2` directly from GitHub in R:
+**Option 1 — Precompiled binary via R-universe (zero Rust & zero C compiler):**
 
 ```r
-# Either pak or remotes works:
-pak::pak("Ararder/ldsR2")
-# remotes::install_github("Ararder/ldsR2")
+install.packages(
+  "ldsR2",
+  repos = c("https://ararder.r-universe.dev", "https://cloud.r-project.org")
+)
 ```
+
+**Option 2 — Direct from GitHub (automatically downloads prebuilt Rust library if `cargo` is absent):**
+
+```r
+pak::pak("Ararder/ldsR2")
+# or: remotes::install_github("Ararder/ldsR2")
+```
+
+If you prefer compiling from source (e.g., on HPC with `RUSTFLAGS="-C target-cpu=native"`), install Rust (`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`) and `R CMD INSTALL` will build natively.
 
 ## Quick Start with the Bundled Example Dataset
 

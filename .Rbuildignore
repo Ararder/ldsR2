@@ -2,6 +2,7 @@
 ^\.Rproj\.user$
 ^target$
 ^src/rust/target$
+^src/rust/\.prebuilt$
 ^\.git$
 ^\.gitignore$
 ^\.github$
