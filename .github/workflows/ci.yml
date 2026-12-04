@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: cargo test + release build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo test (workspace)
+        run: cargo test --workspace --locked
+      - name: Build release CLI
+        run: cargo build --release --locked -p ldsr-cli
+      - name: Smoke test
+        run: |
+          ./target/release/ldsr-rs --version
+          ./target/release/ldsr-rs --help
+          for c in l2 from-tidygwas h2 rg partition-h2 celltype convert-v2 pack-ld pack-sumstats pack-weights pack-common; do
+            ./target/release/ldsr-rs "$c" --help > /dev/null
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ldsr-rs-linux-x86_64
+          path: target/release/ldsr-rs
+
+  r-package:
+    name: R CMD INSTALL + smoke tests (ldsRrs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> src/rust/target"
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::testthat, any::arrow
+          needs: check
+      - name: Install ldsRrs
+        run: R CMD INSTALL --no-multiarch .
+      - name: Smoke tests
+        run: Rscript -e 'testthat::test_dir("tests/testthat", package = "ldsRrs", load_package = "installed", stop_on_failure = TRUE)'
+
+  docker:
+    name: docker build (cli)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build CLI image
+        run: docker buildx build --target cli -t ldsr-rs:ci --load .
+      - name: Run CLI image
+        run: docker run --rm ldsr-rs:ci --version

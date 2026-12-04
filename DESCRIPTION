@@ -1,0 +1,31 @@
+Package: ldsRrs
+Type: Package
+Title: Ultra-Fast In-Process LD Score Regression Backed by Rust
+Version: 0.5.0
+Authors@R: person("Arvid", "Harder", email = "arvid.harder@gmail.com", role = c("aut", "cre"))
+Description: A drop-in, Rust-accelerated companion to 'ldsR' (LD score regression in R).
+    Provides ingestion of 'tidyGWAS' output ('from_tidyGWAS()', 'munge()'), univariate and
+    cross-trait regression ('ldsc_h2()', 'ldsc_rg()'), stratified regression
+    ('partition_h2()', 'celltype_analysis()'), LD score computation from PLINK / BED files
+    ('bed_to_ldscores()', 'pack_ref()') and compact binary reference formats, all running
+    in-process through a zero-copy C interface. Summary statistics are cached behind an
+    external pointer so that repeated analyses of the same object need no data marshaling.
+    The package name differs from 'ldsR' so both can be loaded side by side for benchmarking.
+License: MIT + file LICENSE
+Encoding: UTF-8
+SystemRequirements: Cargo (Rust >= 1.75) and a C compiler to build from source
+Imports:
+    cli,
+    dplyr,
+    purrr,
+    rlang (>= 1.1.0),
+    stats,
+    tibble
+Suggests:
+    arrow,
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+URL: https://github.com/Ararder/ldsR
+BugReports: https://github.com/Ararder/ldsR/issues
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.1

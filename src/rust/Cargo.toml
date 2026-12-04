@@ -1,0 +1,16 @@
+[package]
+name = "ldsr_r_bridge"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-copy C-ABI static library bridging ldsr-core to the ldsRrs R package"
+
+[lib]
+name = "ldsr_r_bridge"
+crate-type = ["staticlib"]
+
+[dependencies]
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+ldsr-api = { path = "../../crates/ldsr-api" }
+ldsr-core = { path = "../../crates/ldsr-core", features = ["cli"] }
+rayon = "1.10"

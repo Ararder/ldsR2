@@ -1,0 +1,20 @@
+[package]
+name = "ldsr-core"
+version = "0.1.0"
+edition = "2021"
+description = "Core high-performance Rust engine for LDSC/S-LDSC LD-score computation (L2/BED/liftover) and regression (h2, rg, partition_h2, celltype_analysis)"
+
+[features]
+default = []
+cli = ["dep:clap"]
+
+[dependencies]
+anyhow = "1.0"
+arrow-array = { version = "54", default-features = false }
+arrow-schema = { version = "54", default-features = false }
+clap = { version = "4.5", features = ["derive"], optional = true }
+crc32fast = "1.4"
+flate2 = { version = "1.0", default-features = false, features = ["zlib-rs"] }
+gemm = { version = "0.19", features = ["x86-v4"] }
+parquet = { version = "54", default-features = false, features = ["arrow", "snap", "zstd"] }
+rayon = "1.10"

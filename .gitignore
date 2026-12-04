@@ -1,0 +1,12 @@
+/target
+/src/rust/target
+/src/*.o
+/src/*.so
+/src/*.dll
+/src/symbols.rds
+*.Rcheck
+*.tar.gz
+.DS_Store
+results/
+tmp/
+data-raw/*.parquet

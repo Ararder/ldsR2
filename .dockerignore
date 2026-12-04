@@ -1,0 +1,14 @@
+.git
+.github
+target
+src/rust/target
+**/target
+*.o
+*.so
+*.Rcheck
+*.tar.gz
+results
+tmp
+data
+scripts
+.Rproj.user

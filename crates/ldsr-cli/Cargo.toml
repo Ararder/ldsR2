@@ -1,0 +1,16 @@
+[package]
+name = "ldsr-cli"
+version = "0.1.0"
+edition = "2021"
+description = "Unified CLI (ldsr-rs) for LDSC LD-score calculation and S-LDSC regression"
+
+[[bin]]
+name = "ldsr-rs"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+ldsr-api = { path = "../ldsr-api" }
+ldsr-core = { path = "../ldsr-core", features = ["cli"] }
+rayon = "1.10"

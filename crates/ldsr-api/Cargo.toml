@@ -1,0 +1,13 @@
+[package]
+name = "ldsr-api"
+version = "0.1.0"
+edition = "2021"
+description = "Shared high-level API (reference discovery, caches, alignment, h2/rg/partition_h2/celltype runners, table output) used by the ldsr-rs CLI and the ldsRrs R bridge"
+
+[dependencies]
+anyhow = "1.0"
+ldsr-core = { path = "../ldsr-core" }
+rayon = "1.10"
+arrow-array = { version = "54", default-features = false }
+arrow-schema = { version = "54", default-features = false }
+parquet = { version = "54", default-features = false, features = ["arrow", "snap", "zstd"] }
