@@ -38,3 +38,8 @@ a \code{\link[tibble:tibble]{tibble::tibble()}} with \code{h2}, \code{h2_se}, \c
 Rust implementation of \code{ldsR::ldsc_h2()} (two-step IRWLS + block jackknife). The default
 reference is the bundled \code{eur_w_ld} panel (M = 1,173,569); the panel is loaded once per R session.
 }
+\examples{
+ex <- ldsr_example_data()
+scz <- from_tidyGWAS(ex$scz_tidygwas)
+ldsc_h2(scz, pop_prev = 0.01, sample_prev = 0.35)
+}

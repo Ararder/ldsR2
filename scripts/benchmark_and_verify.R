@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # Complete Parity & Speed Verification Suite:
-#   pure-R ldsR vs ldsRrs (in-process R: cold & cached, v1/v2/packed) vs ldsr-rs CLI
+#   pure-R ldsR vs ldsR2 (in-process R: cold & cached, v1/v2/packed) vs ldsr2 CLI
 #   + End-to-End BED (hg38 -> liftover) -> --out-format ldsr-v2 -> partition_h2 (all 22 chrs).
 
 suppressPackageStartupMessages({
@@ -26,8 +26,8 @@ smoke_dir <- "/projects/arvid/data/eval_runs/20261203-164124-smoke/smoke_standar
 packed_ref_pat <- "/home/arvhar/ldsc-speedup/results/tmp/regression/packed_ref/1000G.{chr}.ldscref"
 chain_path <- "/home/arvhar/ldsc-speedup/data/liftover/hg38ToHg19.over.chain.gz"
 
-repo_root <- "/home/arvhar/ldsc-speedup/ldsR-rs"
-cli_bin <- file.path(repo_root, "target/release/ldsr-rs")
+repo_root <- "/home/arvhar/ldsc-speedup/ldsR2"
+cli_bin <- file.path(repo_root, "target/release/ldsr2")
 extdata_src <- file.path(repo_root, "inst/extdata")
 
 pure_r_lib <- "/home/arvhar/ldsc-speedup/results/tmp/r_lib_ldsr_pure"
@@ -41,10 +41,10 @@ dir.create(e2e_dir, recursive = TRUE, showWarnings = FALSE)
 
 stopifnot(file.exists(cli_bin))
 
-# Load both pure-R ldsR and Rust-backed ldsRrs side-by-side!
+# Load both pure-R ldsR and Rust-backed ldsR2 side-by-side!
 .libPaths(c(ldsrrs_lib, pure_r_lib, .libPaths()))
 stopifnot(!dir.exists(file.path(find.package("ldsR"), "libs")))
-library(ldsRrs)
+library(ldsR2)
 
 # -----------------------------------------------------------------------------
 # Helpers
@@ -138,7 +138,7 @@ cat("=== Step 0: Verifying bundled extdata (.wpack/.bitmask) & preparing all 4 S
 # Use bundled inst/extdata out-of-the-box (no LDSR_EXTDATA override needed!)
 Sys.unsetenv("LDSR_EXTDATA")
 cli_env <- character()
-cat("  Bundled extdata files:", paste(list.files(system.file("extdata", package = "ldsRrs")), collapse = ", "), "\n")
+cat("  Bundled extdata files:", paste(list.files(system.file("extdata", package = "ldsR2")), collapse = ", "), "\n")
 
 # Paths for all 4 S-LDSC models
 bl_v1 <- file.path(sldsc_dir, "baseline_model-v1.2")
@@ -542,7 +542,7 @@ ok_e2e_r <- nrow(e2e_rows_r) == 55L && all(is.finite(e2e_rows_r$z)) && all(is.fi
 add_result("E2E BED(hg38)->v2 (22 chr)", "R-inproc", "ldsr-v2", t_bed_r$sec, t_bed_r$sec,
            NA_real_, 0.0, 0.0, ok_e2e_r, sprintf("ph2=%.3fs rows=%d", t_e2e_ph2_r$sec, nrow(e2e_rows_r)))
 
-# 6b. CLI ldsr-rs l2 -> ldsr-v2 -> partition-h2, compare vs R in-process (must match exactly!)
+# 6b. CLI ldsr2 l2 -> ldsr-v2 -> partition-h2, compare vs R in-process (must match exactly!)
 e2e_v2_cli <- file.path(e2e_dir, "out_v2_cli")
 unlink(e2e_v2_cli, recursive = TRUE)
 c_bed <- run_cli(c(

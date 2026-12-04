@@ -1,0 +1,86 @@
+---
+title: "Getting Started with ldsR2"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting Started with ldsR2}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+`ldsR2` is an in-process Rust-backed rewrite of **Bulik-Sullivan LDSC / S-LDSC** designed as a high-speed companion to `ldsR` (both packages can be installed side by side). It runs natively inside your R session via a zero-copy C interface—no Python environment, no external subprocesses, and `0.02 ms` cold load for the bundled pre-indexed HapMap3 reference panels.
+
+## Installation
+
+You need a Rust toolchain (`cargo` / `rustc >= 1.75`) and a standard C compiler (Xcode Command Line Tools on macOS; `build-essential` on Linux).
+
+```sh
+# Install Rust in ~30 seconds if you don't already have it
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+Then install `ldsR2` directly from GitHub in R:
+
+```r
+# Either pak or remotes works:
+pak::pak("Ararder/ldsR2")
+# remotes::install_github("Ararder/ldsR2")
+```
+
+## Quick Start with the Bundled Example Dataset
+
+`ldsR2` ships with a small self-contained dataset (`ldsr_example_data()`) containing two multi-chromosome `tidyGWAS_hivestyle` GWAS directories (`scz_mini`, `bip_mini`), `ldsR` v2 sharded LD-score directories, and a mini PLINK + BED reference so you can test every function immediately.
+
+```{r ingest}
+library(ldsR2)
+
+ex <- ldsr_example_data()
+
+# Parallel native Rust reader + LDSC QC (INFO > 0.9, 0.01 < EAF < 0.99,
+# strand-ambiguous removal, deduplication, N > round(q90 / 1.5), HapMap3 filter)
+scz <- from_tidyGWAS(ex$scz_tidygwas)
+bip <- from_tidyGWAS(ex$bip_tidygwas)
+
+scz
+```
+
+Notice that `from_tidyGWAS()` returns a standard `tibble` carrying a cached Rust external pointer (`EXTPTRSXP`):
+
+```{r handle}
+has_cached_handle(scz)
+```
+
+When you pass `scz` directly to `ldsc_h2()`, `ldsc_rg()`, `partition_h2()`, or `celltype_analysis()`, Rust uses the cached memory directly (~0 ms marshaling). If you filter or edit the tibble in R (e.g., `scz$Z[1] <- 0`), the integrity fingerprint automatically detects the change and falls back to zero-copy C-pointer marshaling from the R columns.
+
+## Univariate SNP Heritability (`ldsc_h2`)
+
+```{r h2}
+# Observed-scale heritability + liability-scale conversion
+ldsc_h2(scz, pop_prev = 0.01, sample_prev = 0.35)
+```
+
+You can also pass `n = "EffectiveN"` to `from_tidyGWAS()` when working with case-control meta-analyses (using `sample_prev = 0.5`, the default).
+
+## Genetic Correlation (`ldsc_rg`)
+
+`ldsc_rg()` accepts either a single second trait or a named list of traits—all pairs run in parallel and reuse the reference panel:
+
+```{r rg}
+ldsc_rg(scz, list(bip = bip))
+```
+
+## Session Cache & Threading
+
+Bundled weights panels (`eur_w_ld.wpack`, `1000G_Phase3_weights_hm3_no_MHC.wpack`) and LD-score directories are cached across calls within an R session:
+
+```{r cache}
+ldsr_cache_info()
+```
+
+Use `clear_ldsr_cache()` to release cached LD directories and `ldsr_threads(n)` to control Rayon thread parallelism.

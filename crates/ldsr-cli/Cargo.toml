@@ -2,10 +2,10 @@
 name = "ldsr-cli"
 version = "0.1.0"
 edition = "2021"
-description = "Unified CLI (ldsr-rs) for LDSC LD-score calculation and S-LDSC regression"
+description = "Unified CLI (ldsr2) for LDSC LD-score calculation and S-LDSC regression"
 
 [[bin]]
-name = "ldsr-rs"
+name = "ldsr2"
 path = "src/main.rs"
 
 [dependencies]

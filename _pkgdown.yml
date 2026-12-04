@@ -1,0 +1,69 @@
+url: https://ararder.github.io/ldsR2/
+
+template:
+  bootstrap: 5
+  bootswatch: flatly
+
+home:
+  title: "ldsR2 — Ultra-Fast LD Score Regression in R & Rust"
+  description: >
+    In-process Rust engine for LDSC / S-LDSC regression (ldsc_h2, ldsc_rg,
+    partition_h2, celltype_analysis), native parallel tidyGWAS ingestion,
+    and BED/liftover LD-score computation.
+
+navbar:
+  structure:
+    left:  [intro, articles, reference]
+    right: [search, github]
+  components:
+    intro:
+      text: Get started
+      href: articles/getting-started.html
+    articles:
+      text: Guides
+      menu:
+        - text: "Getting started (h2 & rg)"
+          href: articles/getting-started.html
+        - text: "Partitioned h2 & cell-type enrichment"
+          href: articles/partitioned-heritability.html
+        - text: "BED to LD scores, CLI & benchmarks"
+          href: articles/bed-and-cli.html
+
+reference:
+  - title: Ingestion & GWAS QC
+    desc: Read tidyGWAS output or summary-statistics tables with zero-copy session handles.
+    contents:
+      - from_tidyGWAS
+      - munge
+      - calc_effective_n
+      - reference_snps
+      - ldsr_example_data
+
+  - title: Heritability & S-LDSC Regression
+    desc: Univariate heritability, cross-trait genetic correlation, partitioned heritability, and cell-type enrichment.
+    contents:
+      - ldsc_h2
+      - ldsc_rg
+      - partition_h2
+      - celltype_analysis
+      - liability_h2
+
+  - title: LD-Score Computation (L2 / BED / Liftover)
+    desc: Compute partitioned LD scores from PLINK genotypes and BED annotations with pure-Rust hg38-to-hg19 liftover.
+    contents:
+      - bed_to_ldscores
+      - pack_ref
+      - ldsr_l2
+
+  - title: Storage Formats & Session Cache
+    desc: Convert to scalable ldsR v2 sharded Parquet, pack local mmap caches, and inspect session state.
+    contents:
+      - convert_to_ldsr_v2
+      - pack_ld_dir
+      - pack_sumstats
+      - pack_weights
+      - get_annot_names
+      - has_cached_handle
+      - ldsr_cache_info
+      - clear_ldsr_cache
+      - ldsr_threads

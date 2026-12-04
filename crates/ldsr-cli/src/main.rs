@@ -1,4 +1,4 @@
-//! `ldsr-rs` – unified standalone CLI for LD-score computation (`l2`) and S-LDSC regression
+//! `ldsr2` – unified standalone CLI for LD-score computation (`l2`) and S-LDSC regression
 //! (`h2`, `rg`, `partition-h2`, `celltype`) plus reference-format utilities.
 
 use anyhow::{bail, Context, Result};
@@ -23,12 +23,12 @@ use std::time::Instant;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "ldsr-rs",
+    name = "ldsr2",
     version,
     about = "Unified Rust LDSC toolkit: LD scores from PLINK/BED (l2), tidyGWAS ingestion, \
              h2 / rg / partition-h2 / celltype regression, and reference packing utilities",
     after_help = "Reference files (eur_w_ld, 1000G_Phase3_weights_hm3_no_MHC, common_snps) are discovered via \
-                  --weights-dir, $LDSR_EXTDATA, <binary>/inst/extdata, ../share/ldsr-rs/extdata or ./inst/extdata."
+                  --weights-dir, $LDSR_EXTDATA, <binary>/inst/extdata, ../share/ldsr2/extdata or ./inst/extdata."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -369,7 +369,7 @@ fn main() -> Result<()> {
                 let fmt = if out.extension().and_then(|e| e.to_str()) == Some("csv") { Format::Csv } else { Format::Tsv };
                 sumout::write_delimited(&h, &out, fmt)?;
             }
-            eprintln!("ldsr-rs from-tidygwas: {} SNPs -> {} ({:.3}s)", h.len(), out.display(), t0.elapsed().as_secs_f64());
+            eprintln!("ldsr2 from-tidygwas: {} SNPs -> {} ({:.3}s)", h.len(), out.display(), t0.elapsed().as_secs_f64());
         }
 
         Command::H2 { sumstats, weights, m, pop_prev, sample_prev, n_blocks, twostep, munge, n_col, common } => {
@@ -381,7 +381,7 @@ fn main() -> Result<()> {
             let res = run::run_h2(&hs, &wpath, &opts)?;
             let names: Vec<String> = hs.iter().map(|h| h.ss.name.clone()).collect();
             emit(&run::h2_table(&names, &res, pop_prev.is_some()), &common)?;
-            eprintln!("ldsr-rs h2: {} trait(s) in {:.3}s", res.len(), t0.elapsed().as_secs_f64());
+            eprintln!("ldsr2 h2: {} trait(s) in {:.3}s", res.len(), t0.elapsed().as_secs_f64());
         }
 
         Command::Rg { sumstats1, sumstats2, all_pairs, weights, m, n_blocks, twostep, munge, n_col, common } => {
@@ -416,7 +416,7 @@ fn main() -> Result<()> {
                 .map(|(&(i, j), r)| (hs[i].ss.name.clone(), hs[j].ss.name.clone(), r))
                 .collect();
             emit(&run::rg_table(&rows, false), &common)?;
-            eprintln!("ldsr-rs rg: {} pair(s) in {:.3}s", rows.len(), t0.elapsed().as_secs_f64());
+            eprintln!("ldsr2 rg: {} pair(s) in {:.3}s", rows.len(), t0.elapsed().as_secs_f64());
         }
 
         Command::PartitionH2 {
@@ -438,7 +438,7 @@ fn main() -> Result<()> {
             };
             let (rows, n_snps) = run::run_partition_h2(&h, &p)?;
             emit(&run::partition_table(&rows, overlapping_annotations, false), &common)?;
-            eprintln!("ldsr-rs partition-h2: {} annots x {} SNPs in {:.3}s", rows.len(), n_snps, t0.elapsed().as_secs_f64());
+            eprintln!("ldsr2 partition-h2: {} annots x {} SNPs in {:.3}s", rows.len(), n_snps, t0.elapsed().as_secs_f64());
         }
 
         Command::Celltype {
@@ -460,7 +460,7 @@ fn main() -> Result<()> {
             };
             let (rows, n_snps) = run::run_celltype(&h, &p)?;
             emit(&run::partition_table(&rows, overlapping_annotations, true), &common)?;
-            eprintln!("ldsr-rs celltype: {} cell types x {} SNPs in {:.3}s", rows.len(), n_snps, t0.elapsed().as_secs_f64());
+            eprintln!("ldsr2 celltype: {} cell types x {} SNPs in {:.3}s", rows.len(), n_snps, t0.elapsed().as_secs_f64());
         }
 
         Command::ConvertV2 { src, out_dir, common_snps, shard_size, weights_dir, threads } => {
@@ -473,7 +473,7 @@ fn main() -> Result<()> {
             let (na, ns) = cache::with_pool(|| {
                 convert_to_ldsr_v2(&src, &out_dir, cm.as_ref().map(|a| (a.0.as_slice(), a.1)), shard_size)
             })?;
-            eprintln!("ldsr-rs convert-v2: {} annots, {} SNPs -> {} ({:.3}s)", na, ns, out_dir.display(), t0.elapsed().as_secs_f64());
+            eprintln!("ldsr2 convert-v2: {} annots, {} SNPs -> {} ({:.3}s)", na, ns, out_dir.display(), t0.elapsed().as_secs_f64());
         }
 
         Command::PackLd { ld_dir, weights, common_snps, out, weights_dir, threads } => {
@@ -488,7 +488,7 @@ fn main() -> Result<()> {
             };
             cache::with_pool(|| pack_ld_dir(&ld_dir, &wp, cm.as_ref().map(|a| (a.0.as_slice(), a.1)), &out))?;
             let mb = std::fs::metadata(&out)?.len() as f64 / 1e6;
-            eprintln!("ldsr-rs pack-ld: {} -> {} ({:.1} MB, {:.3}s)", ld_dir.display(), out.display(), mb, t0.elapsed().as_secs_f64());
+            eprintln!("ldsr2 pack-ld: {} -> {} ({:.1} MB, {:.3}s)", ld_dir.display(), out.display(), mb, t0.elapsed().as_secs_f64());
         }
 
         Command::PackSumstats { sumstats, eur_weights, hm3_weights, munge, n_col, out, weights_dir, threads } => {
@@ -498,19 +498,19 @@ fn main() -> Result<()> {
             let (e, h3) = (cache::get_weights(&eur)?, cache::get_weights(&hm3)?);
             let h = cache::with_pool(|| SsHandle::load(&sumstats, &n_col, munge, Some(e.as_ref())))?;
             pack_sumstats(&h.ss, &e, &h3, &out)?;
-            eprintln!("ldsr-rs pack-sumstats: {} SNPs -> {} ({:.3}s)", h.len(), out.display(), t0.elapsed().as_secs_f64());
+            eprintln!("ldsr2 pack-sumstats: {} SNPs -> {} ({:.3}s)", h.len(), out.display(), t0.elapsed().as_secs_f64());
         }
 
         Command::PackWeights { input, out, threads } => {
             set_threads(threads)?;
             let wp = load_weights(&input)?;
             pack_weights(&wp, &out)?;
-            eprintln!("ldsr-rs pack-weights: {} SNPs -> {} ({:.3}s)", wp.keys.len(), out.display(), t0.elapsed().as_secs_f64());
+            eprintln!("ldsr2 pack-weights: {} SNPs -> {} ({:.3}s)", wp.keys.len(), out.display(), t0.elapsed().as_secs_f64());
         }
 
         Command::PackCommon { input, out } => {
             let (n_total, n_common) = pack_common_snps_bitmask(&input, &out)?;
-            eprintln!("ldsr-rs pack-common: {} / {} common SNPs -> {} ({:.3}s)", n_common, n_total, out.display(), t0.elapsed().as_secs_f64());
+            eprintln!("ldsr2 pack-common: {} / {} common SNPs -> {} ({:.3}s)", n_common, n_total, out.display(), t0.elapsed().as_secs_f64());
         }
     }
     Ok(())

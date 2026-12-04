@@ -10,8 +10,12 @@ env:
 
 jobs:
   rust:
-    name: cargo test + release build
-    runs-on: ubuntu-latest
+    name: cargo test + CLI (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -20,21 +24,31 @@ jobs:
         run: cargo test --workspace --locked
       - name: Build release CLI
         run: cargo build --release --locked -p ldsr-cli
-      - name: Smoke test
+      - name: Smoke test CLI
         run: |
-          ./target/release/ldsr-rs --version
-          ./target/release/ldsr-rs --help
+          ./target/release/ldsr2 --version
+          ./target/release/ldsr2 --help
           for c in l2 from-tidygwas h2 rg partition-h2 celltype convert-v2 pack-ld pack-sumstats pack-weights pack-common; do
-            ./target/release/ldsr-rs "$c" --help > /dev/null
+            ./target/release/ldsr2 "$c" --help > /dev/null
           done
-      - uses: actions/upload-artifact@v4
+      - if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
         with:
-          name: ldsr-rs-linux-x86_64
-          path: target/release/ldsr-rs
+          name: ldsr2-linux-x86_64
+          path: target/release/ldsr2
+      - if: matrix.os == 'macos-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ldsr2-macos-arm64
+          path: target/release/ldsr2
 
   r-package:
-    name: R CMD INSTALL + smoke tests (ldsRrs)
-    runs-on: ubuntu-latest
+    name: R CMD build + INSTALL + tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -46,12 +60,29 @@ jobs:
           use-public-rspm: true
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::testthat, any::arrow
+          extra-packages: any::testthat, any::arrow, any::rmarkdown, any::knitr
           needs: check
-      - name: Install ldsRrs
-        run: R CMD INSTALL --no-multiarch .
-      - name: Smoke tests
-        run: Rscript -e 'testthat::test_dir("tests/testthat", package = "ldsRrs", load_package = "installed", stop_on_failure = TRUE)'
+      - name: R CMD build + INSTALL (mirrors remotes/pak install)
+        run: |
+          R CMD build --no-build-vignettes .
+          R CMD INSTALL --no-multiarch ldsR2_*.tar.gz
+      - name: Run testthat suite
+        run: Rscript -e 'testthat::test_dir("tests/testthat", package = "ldsR2", load_package = "installed", stop_on_failure = TRUE)'
+      - name: Run bundled MacBook/end-to-end example smoke test
+        run: |
+          Rscript -e '
+            library(ldsR2)
+            ex <- ldsr_example_data()
+            scz <- from_tidyGWAS(ex$scz_tidygwas)
+            bip <- from_tidyGWAS(ex$bip_tidygwas)
+            stopifnot(nrow(scz) >= 500, has_cached_handle(scz))
+            h2 <- ldsc_h2(scz, pop_prev = 0.01)
+            rg <- ldsc_rg(scz, list(bip = bip))
+            ph2 <- partition_h2(scz, ex$baseline_v2, overlapping_annotations = TRUE)
+            ct <- celltype_analysis(scz, ex$baseline_v2, ex$celltypes_v2)
+            print(h2); print(rg); print(ph2); print(ct)
+            stopifnot(is.finite(h2$h2), is.finite(rg$rg), nrow(ph2) == 3, nrow(ct) == 2)
+          '
 
   docker:
     name: docker build (cli)
@@ -60,6 +91,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - name: Build CLI image
-        run: docker buildx build --target cli -t ldsr-rs:ci --load .
+        run: docker buildx build --target cli -t ldsr2:ci --load .
       - name: Run CLI image
-        run: docker run --rm ldsr-rs:ci --version
+        run: docker run --rm ldsr2:ci --version

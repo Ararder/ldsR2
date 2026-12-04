@@ -1,4 +1,4 @@
-//! Shared high-level API for the `ldsr-rs` CLI and the `ldsRrs` R bridge.
+//! Shared high-level API for the `ldsr2` CLI and the `ldsR2` R bridge.
 //!
 //! * [`refs`]   – reference-file discovery (`inst/extdata`, `LDSR_EXTDATA`, ...)
 //! * [`cache`]  – process-lifetime caches for weights / common-SNP masks / LD dirs

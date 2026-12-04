@@ -1,18 +1,18 @@
 #' @keywords internal
-#' @useDynLib ldsRrs, .registration = TRUE
+#' @useDynLib ldsR2, .registration = TRUE
 #' @importFrom rlang %||%
 "_PACKAGE"
 
 utils::globalVariables(c("B", "SE", "Z", "N", "RSID", "SNP", "EffectAllele", "OtherAllele"))
 
 .onUnload <- function(libpath) {
-  library.dynam.unload("ldsRrs", libpath)
+  library.dynam.unload("ldsR2", libpath)
 }
 
 # Locate a bundled reference file. Search order: $LDSR_EXTDATA, then inst/extdata of the package.
 # Packed formats (.wpack / .bitmask) win over Parquet when present.
 .ref_file <- function(stem, exts = c("wpack", "parquet")) {
-  dirs <- c(Sys.getenv("LDSR_EXTDATA", ""), system.file("extdata", package = "ldsRrs"))
+  dirs <- c(Sys.getenv("LDSR_EXTDATA", ""), system.file("extdata", package = "ldsR2"))
   dirs <- dirs[nzchar(dirs)]
   for (d in dirs) {
     for (ext in exts) {
@@ -42,6 +42,6 @@ utils::globalVariables(c("B", "SE", "Z", "N", "RSID", "SNP", "EffectAllele", "Ot
   }
   cli::cli_abort(c(
     "`weights` must be {.code NULL} or a path to a weights file (.parquet / .wpack).",
-    "i" = "In-memory weights data.frames are not supported by ldsRrs; write them to Parquet first."
+    "i" = "In-memory weights data.frames are not supported by ldsR2; write them to Parquet first."
   ))
 }

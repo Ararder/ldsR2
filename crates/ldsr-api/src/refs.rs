@@ -4,7 +4,7 @@
 //! `common_snps.*`):
 //! 1. explicit path / `--weights-dir` argument
 //! 2. `LDSR_EXTDATA` (alias `LDSR_REF_DIR`) environment variable
-//! 3. `<exe_dir>/inst/extdata`, `<exe_dir>/../inst/extdata`, `<exe_dir>/../share/ldsr-rs/extdata`,
+//! 3. `<exe_dir>/inst/extdata`, `<exe_dir>/../inst/extdata`, `<exe_dir>/../share/ldsr2/extdata`,
 //!    and the same relative to `<exe_dir>/../..` (cargo `target/release/`)
 //! 4. `./inst/extdata`
 
@@ -39,7 +39,7 @@ pub fn extdata_dirs(explicit: Option<&Path>) -> Vec<PathBuf> {
             dirs.push(bin.join("inst/extdata"));
             dirs.push(bin.join("extdata"));
             dirs.push(bin.join("../inst/extdata"));
-            dirs.push(bin.join("../share/ldsr-rs/extdata"));
+            dirs.push(bin.join("../share/ldsr2/extdata"));
             dirs.push(bin.join("../../inst/extdata"));
             dirs.push(bin.join("../../../inst/extdata"));
         }

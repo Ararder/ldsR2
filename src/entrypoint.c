@@ -502,7 +502,7 @@ static const R_CallMethodDef CallEntries[] = {
     {NULL, NULL, 0}
 };
 
-void R_init_ldsRrs(DllInfo *dll) {
+void R_init_ldsR2(DllInfo *dll) {
     ss_tag = Rf_install("ldsr_sumstats_handle");
     R_registerRoutines(dll, NULL, CallEntries, NULL, NULL);
     R_useDynamicSymbols(dll, FALSE);

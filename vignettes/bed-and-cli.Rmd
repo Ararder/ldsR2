@@ -1,0 +1,92 @@
+---
+title: "BED to LD Scores, Standalone CLI & Benchmarks"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{BED to LD Scores, Standalone CLI & Benchmarks}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+`ldsR2` unifies both halves of the LDSC workflow in a single package: you can compute partitioned LD scores directly from genomic BED intervals (with optional pure-Rust hg38→hg19 UCSC chain liftover) and immediately feed them into `partition_h2()` or `celltype_analysis()`.
+
+## Computing LD Scores from BED Files in R
+
+Using the bundled synthetic chr22 PLINK reference (`48` SNPs × `32` individuals) and BED peaks:
+
+```{r bed}
+library(ldsR2)
+
+ex <- ldsr_example_data()
+out_dir <- tempfile("mini_peaks_v2_")
+
+bed_to_ldscores(
+  bed = ex$mini_bed,
+  bfile = ex$mini_bfile,
+  out = out_dir,
+  out_format = "ldsr-v2",
+  ld_wind_cm = 1
+)
+
+list.files(out_dir, recursive = TRUE)
+get_annot_names(out_dir)
+```
+
+For full 22-chromosome production runs with hg38 BED files and pre-packed `.ldscref` 1000G panels:
+
+```r
+# Optional one-time packing of PLINK 1000G panels into zero-copy .ldscref:
+pack_ref(
+  bfile_chr = "1000G_EUR_Phase3_plink/1000G.EUR.QC.{chr}",
+  out_chr = "packed_ref/1000G.{chr}.ldscref",
+  print_snps = "hm_snp.txt",
+  chrs = "1-22"
+)
+
+# Score hg38 BEDs across all 22 chromosomes with native liftover -> ldsR v2 (~1.3s!)
+bed_to_ldscores(
+  bed = c("enhancers_a.bed.gz", "enhancers_b.bed.gz"),
+  ref_chr = "packed_ref/1000G.{chr}.ldscref",
+  out = "out/enhancers_v2",
+  genome_build = "hg38",
+  chain = "hg38ToHg19.over.chain.gz",
+  out_format = "ldsr-v2"
+)
+```
+
+## Standalone CLI (`ldsr2`) & Docker
+
+For HPC pipelines, Snakemake/Nextflow workflows, and automated agents, build the standalone Rust binary or Docker image from the same repository:
+
+```sh
+cargo build --release -p ldsr-cli      # -> target/release/ldsr2
+
+ldsr2 from-tidygwas --in scz/tidyGWAS_hivestyle --out scz.sspack
+ldsr2 h2 --sumstats scz.sspack --pop-prev 0.01 --sample-prev 0.35 --format json
+ldsr2 rg --sumstats1 scz.sspack --sumstats2 bip.sspack,mdd.sspack
+ldsr2 partition-h2 --sumstats scz.sspack --ld-dirs baseline_v2,yangli_v2 --overlapping-annotations
+ldsr2 celltype --sumstats scz.sspack --baseline baseline_v2 --celltypes yangli_v2
+ldsr2 l2 --bed enhancers.bed.gz --genome-build hg38 --chain hg38ToHg19.over.chain.gz \
+  --ref-chr "1000G.{chr}.ldscref" --out-format ldsr-v2 --out out/enhancers_v2
+```
+
+## Verified Multi-Model Benchmarks (1.1M-SNP SCZ GWAS)
+
+Measured against pure-R `Ararder/ldsR` across 4 S-LDSC models (`baseline_model-v1.2`, `yangli2023_subclass`, `human_enhancer_atlas`, and non-binary `roadmap2018_controls` 0–88 counts):
+
+| Workload | Pure-R `ldsR` | `ldsR2` R (v2 warm) | `ldsR2` R (packed warm) | `ldsr2` CLI (packed) | Best Speedup | Max Diff (f64 / f32-v2 `\|ΔZ\|`) |
+|---|--:|--:|--:|--:|--:|--:|
+| `ldsc_h2` (SCZ, `pop_prev=0.01`) | 4.46s | — | **0.020–0.035s** | **0.029s** | **154×** | `2.22e-15` |
+| `ldsc_rg` (SCZ × 4 traits) | 16.10s | — | **0.244s** | **0.256s** | **66×** | `6.89e-13` |
+| `partition_h2` (baseline 53, ov) | 6.82s | 0.080s | **0.063s** | 0.091s | **108×** | `1.43e-11` / `5.56e-7` |
+| `partition_h2` (bl + Roadmap 65, 0–88 counts) | 13.16s | 0.121s | **0.093s** | 0.137s | **141×** | `1.86e-11` / `4.47e-7` |
+| `partition_h2` (bl + HEA 266, ov) | 42.62s | 0.359s | **0.335s** | 0.413s | **127×** | `1.58e-11` / `5.53e-7` |
+| `celltype_analysis` (YangLi 43 \| 53 bl) | 55.9s | 0.224s | **0.208s** | 0.271s | **269×** | `8.49e-13` / `4.82e-8` |
+| `celltype_analysis` (HEA 213 \| 53 bl) | ~425.4s | 0.953s | **0.899s** | 0.950s | **473×** | `4.99e-12` / `7.10e-8` |
+| **22-chr hg38 BED → liftover → `ldsr-v2` → `ph2`** | — | **1.28s + 0.36s** | — | **1.32s + 0.57s** | — | R vs CLI: `1.78e-15` |

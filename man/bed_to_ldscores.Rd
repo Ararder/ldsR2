@@ -39,3 +39,15 @@ Scores one or more genomic BED files (optionally lifted over from hg38) against 
 reference panel or a packed \code{.ldscref}, writing an \code{ldsR}-ready directory (\code{ld.parquet},
 \code{annot.parquet}, \code{annot_ref.parquet}) or the scalable v2 layout with \code{out_format = "ldsr-v2"}.
 }
+\examples{
+ex <- ldsr_example_data()
+out_dir <- tempfile("peaks_v2_")
+bed_to_ldscores(
+  bed = ex$mini_bed,
+  bfile = ex$mini_bfile,
+  out = out_dir,
+  out_format = "ldsr-v2",
+  ld_wind_cm = 1
+)
+list.files(out_dir, recursive = TRUE)
+}

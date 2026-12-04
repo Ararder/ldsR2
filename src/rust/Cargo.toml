@@ -2,7 +2,7 @@
 name = "ldsr_r_bridge"
 version = "0.1.0"
 edition = "2021"
-description = "Zero-copy C-ABI static library bridging ldsr-core to the ldsRrs R package"
+description = "Zero-copy C-ABI static library bridging ldsr-core to the ldsR2 R package"
 
 [lib]
 name = "ldsr_r_bridge"

@@ -64,3 +64,32 @@ test_that("errors are informative", {
   expect_error(ldsc_h2(tibble::tibble(x = 1)), "RSID")
   expect_error(partition_h2(tibble::tibble(RSID = "rs1", Z = 1, N = 1), "/nonexistent"), "does not exist")
 })
+
+test_that("bundled ldsr_example_data runs end-to-end", {
+  ex <- ldsr_example_data()
+  scz <- from_tidyGWAS(ex$scz_tidygwas)
+  bip <- from_tidyGWAS(ex$bip_tidygwas)
+  expect_true(nrow(scz) >= 2000L)
+  expect_true(has_cached_handle(scz))
+
+  h2 <- ldsc_h2(scz, pop_prev = 0.01, sample_prev = 0.35)
+  expect_true(is.finite(h2$h2) && is.finite(h2$lia_h2))
+
+  rg <- ldsc_rg(scz, list(bip = bip))
+  expect_equal(nrow(rg), 1L)
+  expect_true(is.finite(rg$rg))
+
+  ph2 <- partition_h2(scz, ex$baseline_v2, overlapping_annotations = TRUE)
+  expect_equal(nrow(ph2), 3L)
+  expect_true(all(is.finite(ph2$coef)))
+
+  ct <- celltype_analysis(scz, ex$baseline_v2, ex$celltypes_v2)
+  expect_equal(nrow(ct), 2L)
+  expect_true(all(is.finite(ct$z)))
+
+  out_dir <- tempfile("bed_ex_")
+  on.exit(unlink(out_dir, recursive = TRUE), add = TRUE)
+  bed_to_ldscores(bed = ex$mini_bed, bfile = ex$mini_bfile, out = out_dir, out_format = "ldsr-v2", ld_wind_cm = 1)
+  expect_true(file.exists(file.path(out_dir, "annot.parquet")))
+  expect_true(file.exists(file.path(out_dir, "annot_ref_bits.parquet")))
+})

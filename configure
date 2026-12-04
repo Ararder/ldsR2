@@ -1,0 +1,25 @@
+#!/bin/sh
+# Preflight check for Rust toolchain (cargo + rustc >= 1.75) when building ldsR2 from source.
+set -eu
+
+export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+CARGO_BIN="${CARGO:-cargo}"
+
+if ! command -v "$CARGO_BIN" >/dev/null 2>&1; then
+  cat >&2 <<'EOF'
+------------------------------------------------------------------------
+ERROR: Rust toolchain ('cargo') was not found on PATH.
+ldsR2 compiles its Rust core when installing from source.
+
+Install Rust (takes ~30s on macOS / Linux):
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+Then restart R (or add ~/.cargo/bin to PATH) and re-run installation.
+------------------------------------------------------------------------
+EOF
+  exit 1
+fi
+
+echo "Found cargo: $("$CARGO_BIN" --version)"
+if command -v rustc >/dev/null 2>&1; then
+  echo "Found rustc: $(rustc --version)"
+fi

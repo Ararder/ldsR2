@@ -2,7 +2,7 @@
 name = "ldsr-api"
 version = "0.1.0"
 edition = "2021"
-description = "Shared high-level API (reference discovery, caches, alignment, h2/rg/partition_h2/celltype runners, table output) used by the ldsr-rs CLI and the ldsRrs R bridge"
+description = "Shared high-level API (reference discovery, caches, alignment, h2/rg/partition_h2/celltype runners, table output) used by the ldsr2 CLI and the ldsR2 R bridge"
 
 [dependencies]
 anyhow = "1.0"

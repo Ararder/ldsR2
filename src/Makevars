@@ -1,9 +1,9 @@
 # Build the Rust static library (workspace member `src/rust`, crate `ldsr_r_bridge`) and link it
-# into ldsRrs.so.  The Rust workspace lives at the package root (../Cargo.toml, ../crates/*),
+# into ldsR2.so.  The Rust workspace lives at the package root (../Cargo.toml, ../crates/*),
 # so install from a full checkout / tarball:  R CMD INSTALL <repo>.
 #
 # Environment knobs (read by the shell recipe, so this file stays POSIX-make portable):
-#   CARGO                 cargo executable (default: cargo; also searched in $CARGO_HOME/bin, ~/.cargo/bin)
+#   CARGO                 cargo executable (default: cargo; also searched in $CARGO_HOME/bin, ~/.cargo/bin, Homebrew)
 #   LDSR_CARGO_OFFLINE=1  pass --offline to cargo (vendored / pre-fetched crates)
 #   LDSR_CARGO_FLAGS      extra cargo flags
 #   RUSTFLAGS             honoured by cargo, e.g. "-C target-cpu=native"
@@ -15,7 +15,7 @@ all: $(SHLIB)
 $(SHLIB): cargo_build
 
 cargo_build:
-	PATH="$(CARGO_HOME)/bin:$(HOME)/.cargo/bin:$$PATH" "$${CARGO:-cargo}" build --release \
+	PATH="$(CARGO_HOME)/bin:$(HOME)/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$$PATH" "$${CARGO:-cargo}" build --release \
 		--manifest-path=rust/Cargo.toml --target-dir=rust/target \
 		$${LDSR_CARGO_OFFLINE:+--offline} $${LDSR_CARGO_FLAGS}
 

@@ -73,3 +73,37 @@ reference_snps <- function(panel = c("eur", "hm3")) {
   path <- if (panel == "eur") .eur_weights() else .hm3_weights()
   .Call(c_ldsr_weights_snps, path)
 }
+
+#' Paths to the bundled runnable example dataset
+#'
+#' Returns a named list of file and directory paths to a tiny (~480 KB) synthetic dataset
+#' shipped inside `ldsR2` so every workflow (`from_tidyGWAS()`, `ldsc_h2()`, `ldsc_rg()`,
+#' `partition_h2()`, `celltype_analysis()`, and `bed_to_ldscores()`) can be tested
+#' immediately after installation without downloading external files.
+#'
+#' @return A named list with elements:
+#'   - `scz_tidygwas`: multi-chromosome `tidyGWAS_hivestyle` directory (2,400 HapMap3 SNPs)
+#'   - `bip_tidygwas`: correlated second trait `tidyGWAS_hivestyle` directory
+#'   - `baseline_v2`: `ldsR` v2 sharded Parquet directory (3 overlapping annotations)
+#'   - `celltypes_v2`: `ldsR` v2 sharded Parquet directory (2 cell-type annotations)
+#'   - `mini_bfile`: PLINK prefix (`mini_ref.{bed,bim,fam}`, 48 SNPs x 32 individuals, chr22)
+#'   - `mini_bed`: BED file (`mini_peaks.bed`, 3 intervals on chr22)
+#' @export
+#' @examples
+#' ex <- ldsr_example_data()
+#' scz <- from_tidyGWAS(ex$scz_tidygwas)
+#' ldsc_h2(scz, pop_prev = 0.01)
+ldsr_example_data <- function() {
+  root <- system.file("extdata", "example", package = "ldsR2")
+  if (!nzchar(root) || !dir.exists(root)) {
+    cli::cli_abort("Bundled example dataset was not found in {.pkg ldsR2}.")
+  }
+  list(
+    scz_tidygwas = file.path(root, "scz_mini"),
+    bip_tidygwas = file.path(root, "bip_mini"),
+    baseline_v2 = file.path(root, "baseline_v2"),
+    celltypes_v2 = file.path(root, "celltypes_v2"),
+    mini_bfile = file.path(root, "mini_ref"),
+    mini_bed = file.path(root, "mini_peaks.bed")
+  )
+}

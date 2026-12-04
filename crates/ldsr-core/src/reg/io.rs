@@ -201,7 +201,7 @@ unsafe impl Sync for MappedFile {}
 
 impl MappedFile {
     pub fn open(path: &Path) -> Result<Self> {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
             use std::os::unix::io::AsRawFd;
             extern "C" {
@@ -252,7 +252,7 @@ impl MappedFile {
 impl Drop for MappedFile {
     fn drop(&mut self) {
         if self.owned.is_none() && self.len > 0 {
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             {
                 extern "C" {
                     fn munmap(addr: *mut std::ffi::c_void, len: usize) -> i32;

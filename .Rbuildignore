@@ -12,6 +12,8 @@
 ^README\.Rmd$
 ^docs$
 ^data-raw$
+^_pkgdown\.yml$
+^pkgdown$
 ^crates/.*/target$
 ^\.dockerignore$
 ^results$

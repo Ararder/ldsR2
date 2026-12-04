@@ -39,3 +39,8 @@ a \code{\link[tibble:tibble]{tibble::tibble()}} with \code{annot}, \code{coef}, 
 \description{
 Rust implementation of \code{ldsR::celltype_analysis()}; all cell types are evaluated in parallel.
 }
+\examples{
+ex <- ldsr_example_data()
+scz <- from_tidyGWAS(ex$scz_tidygwas)
+celltype_analysis(scz, ex$baseline_v2, ex$celltypes_v2)
+}

@@ -36,3 +36,9 @@ a \code{\link[tibble:tibble]{tibble::tibble()}} with \code{rg}, \code{rg_se}, \c
 Rust implementation of \code{ldsR::ldsc_rg()}. \code{sumstats2} may be a single trait or a (named) list of
 traits; all trait pairs run in parallel.
 }
+\examples{
+ex <- ldsr_example_data()
+scz <- from_tidyGWAS(ex$scz_tidygwas)
+bip <- from_tidyGWAS(ex$bip_tidygwas)
+ldsc_rg(scz, list(bip = bip))
+}

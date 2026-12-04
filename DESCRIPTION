@@ -1,4 +1,4 @@
-Package: ldsRrs
+Package: ldsR2
 Type: Package
 Title: Ultra-Fast In-Process LD Score Regression Backed by Rust
 Version: 0.5.0
@@ -23,9 +23,12 @@ Imports:
     tibble
 Suggests:
     arrow,
+    knitr,
+    rmarkdown,
     testthat (>= 3.0.0)
+VignetteBuilder: knitr
 Config/testthat/edition: 3
-URL: https://github.com/Ararder/ldsR
-BugReports: https://github.com/Ararder/ldsR/issues
+URL: https://ararder.github.io/ldsR2/, https://github.com/Ararder/ldsR2
+BugReports: https://github.com/Ararder/ldsR2/issues
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.1

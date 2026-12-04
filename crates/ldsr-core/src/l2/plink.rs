@@ -325,7 +325,7 @@ unsafe impl Sync for MappedFile {}
 
 impl MappedFile {
     pub fn open(path: &Path) -> Result<Self> {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
             use std::os::unix::io::AsRawFd;
             extern "C" {
@@ -336,8 +336,11 @@ impl MappedFile {
             if len > 0 {
                 const PROT_READ: i32 = 1;
                 const MAP_PRIVATE: i32 = 2;
-                const MAP_POPULATE: i32 = 0x8000;
-                let p = unsafe { mmap(std::ptr::null_mut(), len, PROT_READ, MAP_PRIVATE | MAP_POPULATE, f.as_raw_fd(), 0) };
+                #[cfg(target_os = "linux")]
+                const EXTRA_FLAGS: i32 = 0x8000; // MAP_POPULATE
+                #[cfg(not(target_os = "linux"))]
+                const EXTRA_FLAGS: i32 = 0;
+                let p = unsafe { mmap(std::ptr::null_mut(), len, PROT_READ, MAP_PRIVATE | EXTRA_FLAGS, f.as_raw_fd(), 0) };
                 if p as isize != -1 && !p.is_null() {
                     return Ok(Self { ptr: p as *const u8, len, owned: None });
                 }
@@ -348,9 +351,12 @@ impl MappedFile {
     }
 
     pub fn open_lazy(path: &Path) -> Result<Self> {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
             use std::os::unix::io::AsRawFd;
+            extern "C" {
+                fn mmap(addr: *mut std::ffi::c_void, len: usize, prot: i32, flags: i32, fd: i32, off: i64) -> *mut std::ffi::c_void;
+            }
             let f = File::open(path).with_context(|| format!("Failed to open {}", path.display()))?;
             let len = f.metadata()?.len() as usize;
             if len > 0 {
@@ -395,7 +401,7 @@ impl MappedFile {
 
 impl Drop for MappedFile {
     fn drop(&mut self) {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         if self.owned.is_none() && self.len > 0 {
             extern "C" {
                 fn munmap(addr: *mut std::ffi::c_void, len: usize) -> i32;

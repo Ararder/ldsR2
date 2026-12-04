@@ -1,0 +1,69 @@
+---
+title: "Partitioned Heritability & Cell-Type Analysis"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Partitioned Heritability & Cell-Type Analysis}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+`ldsR2` implements full stratified LD score regression (`partition_h2()`) and conditional cell-type enrichment (`celltype_analysis()`), matching `Ararder/ldsR` and Bulik-Sullivan `ldsc` to machine precision (`< 2e-11` for `Float64`, `< 6e-7` Z for `Float32` v2 Parquet) while running **90×–470× faster**.
+
+## Partitioned Heritability (`partition_h2`)
+
+Load summary statistics and inspect available annotations in an `ldsR` v2 directory:
+
+```{r partition}
+library(ldsR2)
+
+ex <- ldsr_example_data()
+scz <- from_tidyGWAS(ex$scz_tidygwas)
+
+get_annot_names(ex$baseline_v2)
+
+# Stratified heritability adjusted for overlapping annotations
+partition_h2(
+  scz,
+  ldscore_dirs = ex$baseline_v2,
+  overlapping_annotations = TRUE
+)
+```
+
+You can combine multiple directories (e.g., `c("baseline_v2", "enhancers_v2")`) in a single call, and `ldsR2` seamlessly handles:
+
+1. **Binary overlapping annotations** (fast word-level popcount overlap from `annot_ref_bits.parquet`).
+2. **Non-binary / integer-count annotations** (e.g., Roadmap epigenomics count tracks `0..88`, automatically handled via mixed dense/bitset overlap).
+3. **Legacy `ldsR` v1** (`ld.parquet` + `annot_ref.parquet`), **`ldsR` v2** (sharded `Float32` Parquet + `annot_ref_bits.parquet`), and **`.ldsrpack`** zero-copy `mmap` files.
+
+## Cell-Type Enrichment (`celltype_analysis`)
+
+`celltype_analysis()` tests each annotation in `ldscore_dir` individually while conditioning on all covariates in `covariate_dir`. Internally, `ldsR2` uses a **single-sweep fused GEMM kernel** that reads the baseline LD-score matrix from memory once across all cell types—cutting 213-cell-type analyses from ~7 minutes in pure R to **under 1 second**:
+
+```{r celltype}
+celltype_analysis(
+  sumstat = scz,
+  covariate_dir = ex$baseline_v2,
+  ldscore_dir = ex$celltypes_v2
+)
+```
+
+## Storage Formats: `ldsR` v2 vs `.ldsrpack`
+
+For sharing 1,000–10,000+ annotations across collaborators and tools (R `arrow`, Python `polars`/`pyarrow`, DuckDB), convert legacy v1 directories to **`ldsR` v2**:
+
+```r
+convert_to_ldsr_v2("path/to/legacy_v1_dir", "path/to/sharing_v2_dir")
+```
+
+- `ld/shard_000.parquet`, ... — ~200 annotations per shard in full-precision `Float32` (`BYTE_STREAM_SPLIT` + `Zstd(3)`, ~3.7 MB/annotation).
+- `annot.parquet` — annotation metadata (`annot`, `m`, `m50`, `shard`, `is_binary`).
+- `annot_ref_bits.parquet` — 1 row per binary annotation (`annot`, `n_common`, `bits` Binary + `Zstd(3)`, ~80–135 KB/annotation).
+
+For repeated HPC runs on the same cluster, you can additionally build an ephemeral zero-copy `mmap` cache with `pack_ld_dir()` (`.ldsrpack`) and `pack_sumstats()` (`.sspack`).

@@ -39,3 +39,8 @@ a \code{\link[tibble:tibble]{tibble::tibble()}} sorted by descending \code{z}, w
 Supports \code{ldsR} v1 Parquet directories, v2 sharded \code{Float32} directories (with
 \code{annot_ref_bits.parquet}) and \code{.ldsrpack} files. LD directories are cached per session.
 }
+\examples{
+ex <- ldsr_example_data()
+scz <- from_tidyGWAS(ex$scz_tidygwas)
+partition_h2(scz, ex$baseline_v2, overlapping_annotations = TRUE)
+}

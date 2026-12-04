@@ -19,9 +19,9 @@
     as.character()
 }
 
-#' Compute LD scores with any `ldsr-rs l2` option
+#' Compute LD scores with any `ldsr2 l2` option
 #'
-#' Thin in-process wrapper over the Rust L2 engine. Every flag of `ldsr-rs l2` is available as a named
+#' Thin in-process wrapper over the Rust L2 engine. Every flag of `ldsr2 l2` is available as a named
 #' argument (underscores for hyphens): `ldsr_l2(bfile = "1000G.21", annot = "baseline.21.annot.gz",
 #' ld_wind_cm = 1, print_snps = "hm_snp.txt", out = "out/baseline.21")`. Logical `TRUE` becomes a
 #' bare flag, `FALSE`/`NULL` are dropped, vectors are comma-joined.

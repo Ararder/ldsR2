@@ -2,7 +2,7 @@
 % Please edit documentation in R/l2.R
 \name{ldsr_l2}
 \alias{ldsr_l2}
-\title{Compute LD scores with any \verb{ldsr-rs l2} option}
+\title{Compute LD scores with any \verb{ldsr2 l2} option}
 \usage{
 ldsr_l2(..., threads = NULL)
 }
@@ -15,7 +15,7 @@ ldsr_l2(..., threads = NULL)
 \code{NULL}, invisibly (results are written to disk).
 }
 \description{
-Thin in-process wrapper over the Rust L2 engine. Every flag of \verb{ldsr-rs l2} is available as a named
+Thin in-process wrapper over the Rust L2 engine. Every flag of \verb{ldsr2 l2} is available as a named
 argument (underscores for hyphens): \code{ldsr_l2(bfile = "1000G.21", annot = "baseline.21.annot.gz", ld_wind_cm = 1, print_snps = "hm_snp.txt", out = "out/baseline.21")}. Logical \code{TRUE} becomes a
 bare flag, \code{FALSE}/\code{NULL} are dropped, vectors are comma-joined.
 }

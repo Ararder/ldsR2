@@ -21,8 +21,8 @@ With a path, the \verb{tidyGWAS_hivestyle/} dataset is read, filtered and merged
 \code{OtherAllele}, \code{B}, \code{SE}, \code{N}/\code{EffectiveN} are mapped and passed through \code{\link[=munge]{munge()}}.
 }
 \examples{
-\dontrun{
-ss <- from_tidyGWAS("path/to/tidyGWAS/cleaned")
-ldsc_h2(ss)
-}
+ex <- ldsr_example_data()
+scz <- from_tidyGWAS(ex$scz_tidygwas)
+has_cached_handle(scz)
+head(scz)
 }

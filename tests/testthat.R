@@ -1,3 +1,3 @@
 library(testthat)
-library(ldsRrs)
-test_check("ldsRrs")
+library(ldsR2)
+test_check("ldsR2")

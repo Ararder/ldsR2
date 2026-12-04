@@ -1,4 +1,4 @@
-//! C-ABI static library bridging `ldsr-api` / `ldsr-core` to the `ldsRrs` R package.
+//! C-ABI static library bridging `ldsr-api` / `ldsr-core` to the `ldsR2` R package.
 //!
 //! Design (see `src/entrypoint.c`):
 //! * A summary-statistics handle is a `Box<Arc<SsHandle>>` leaked to C and wrapped by R in an
@@ -817,7 +817,7 @@ pub unsafe extern "C" fn ldsr_rs_pack_weights(
 }
 
 /// `argv` are CLI-style `--flag value` tokens (without program name), parsed by the very same
-/// `clap` definition as `ldsr-rs l2`, so every L2 / BED / liftover / pack-ref / multi-chr flag works.
+/// `clap` definition as `ldsr2 l2`, so every L2 / BED / liftover / pack-ref / multi-chr flag works.
 #[no_mangle]
 pub unsafe extern "C" fn ldsr_rs_l2(
     argv: *const *const c_char,
@@ -826,7 +826,7 @@ pub unsafe extern "C" fn ldsr_rs_l2(
     err_len: usize,
 ) -> c_int {
     #[derive(Parser)]
-    #[command(name = "ldsr-rs l2", no_binary_name = true)]
+    #[command(name = "ldsr2 l2", no_binary_name = true)]
     struct L2Cli {
         #[command(flatten)]
         args: L2Args,
