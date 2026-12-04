@@ -28,7 +28,7 @@ jobs:
         run: |
           ./target/release/ldsr2 --version
           ./target/release/ldsr2 --help
-          for c in l2 from-tidygwas h2 rg partition-h2 celltype convert-v2 pack-ld pack-sumstats pack-weights pack-common; do
+          for c in l2 from-tidygwas h2 rg h2-diff rg-diff partition-h2 celltype convert-v2 pack-ld pack-sumstats pack-weights pack-common; do
             ./target/release/ldsr2 "$c" --help > /dev/null
           done
       - if: matrix.os == 'ubuntu-latest'

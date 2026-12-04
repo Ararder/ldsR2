@@ -1,7 +1,7 @@
 Package: ldsR2
 Type: Package
 Title: Ultra-Fast In-Process LD Score Regression Backed by Rust
-Version: 0.5.0
+Version: 0.5.1
 Authors@R: person("Arvid", "Harder", email = "arvid.harder@gmail.com", role = c("aut", "cre"))
 Description: A drop-in, Rust-accelerated companion to 'ldsR' (LD score regression in R).
     Provides ingestion of 'tidyGWAS' output ('from_tidyGWAS()', 'munge()'), univariate and

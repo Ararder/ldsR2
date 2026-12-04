@@ -93,3 +93,48 @@ test_that("bundled ldsr_example_data runs end-to-end", {
   expect_true(file.exists(file.path(out_dir, "annot.parquet")))
   expect_true(file.exists(file.path(out_dir, "annot_ref_bits.parquet")))
 })
+
+test_that("ldsc_h2_diff and ldsc_rg_diff work end-to-end", {
+  ex <- ldsr_example_data()
+  scz <- from_tidyGWAS(ex$scz_tidygwas)
+  bip <- from_tidyGWAS(ex$bip_tidygwas)
+
+  hd <- ldsc_h2_diff(scz, bip, pop_prev1 = 0.01, sample_prev1 = 0.35, pop_prev2 = 0.01, sample_prev2 = 0.35)
+  expect_s3_class(hd, "tbl_df")
+  expect_named(hd, c("h2_1", "h2_2", "diff", "diff_jackknife", "diff_se", "z", "p"))
+  expect_true(all(is.finite(unlist(hd))))
+  expect_equal(hd$diff, hd$h2_1 - hd$h2_2, tolerance = 1e-12)
+
+  hd_blk <- ldsc_h2_diff(scz, bip, return_blocks = TRUE)
+  expect_equal(length(hd_blk$H1), 200L)
+  expect_equal(length(hd_blk$H2), 200L)
+
+  # Identical traits: diff == 0
+  hd0 <- ldsc_h2_diff(scz, scz)
+  expect_equal(hd0$diff, 0, tolerance = 1e-12)
+
+  # rg_diff with shared trait and slightly perturbed second pair
+  bip2 <- bip
+  bip2$Z <- bip2$Z * 0.8 + stats::rnorm(nrow(bip2), sd = 0.2)
+  rd <- ldsc_rg_diff(list(scz, bip), list(scz, bip2))
+  expect_s3_class(rd, "tbl_df")
+  expect_named(rd, c("rg1", "rg2", "diff", "diff_jackknife", "diff_se", "z", "p"))
+  expect_true(all(is.finite(unlist(rd))))
+  expect_equal(rd$diff, rd$rg1 - rd$rg2, tolerance = 1e-12)
+})
+
+test_that("to_rsid maps GRCh37/GRCh38 coordinates to RSIDs", {
+  skip_if_not_installed("arrow")
+  ref_path <- system.file("extdata", "rsid_map.parquet", package = "ldsR2")
+  expect_true(file.exists(ref_path))
+  sample_ref <- arrow::read_parquet(ref_path) |>
+    dplyr::slice_head(n = 10)
+  d37 <- tibble::tibble(
+    CHR = paste0("chr", sample_ref$CHR),
+    POS = sample_ref$POS37,
+    A1 = sample_ref$ALT,
+    A2 = sample_ref$REF
+  )
+  mapped <- suppressMessages(to_rsid(d37, build = "guess"))
+  expect_equal(mapped$SNP, sample_ref$SNP)
+})

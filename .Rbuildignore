@@ -16,7 +16,5 @@
 ^_pkgdown\.yml$
 ^pkgdown$
 ^crates/.*/target$
-^\.dockerignore$
 ^results$
 ^tmp$
-^data-raw$

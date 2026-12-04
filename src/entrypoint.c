@@ -61,6 +61,13 @@ extern int ldsr_rs_h2(const void *ss, const char *weights_path, double m, int ha
 extern int ldsr_rs_rg_many(const void *ss1, const void *const *ss2, size_t k,
                            const char *weights_path, double m, size_t n_blocks, double twostep,
                            double *out, char *err, size_t err_len);
+extern int ldsr_rs_h2_diff(const void *ss1, const void *ss2, const char *weights_path, double m,
+                           int has_pp1, double pp1, double sp1, int has_pp2, double pp2, double sp2,
+                           size_t n_blocks, double twostep, double *out8, double *out_h1,
+                           double *out_h2, char *err, size_t err_len);
+extern int ldsr_rs_rg_diff(const void *sa, const void *sb, const void *sc, const void *sd,
+                           const char *weights_path, double m, size_t n_blocks, double twostep,
+                           double *out8, char *err, size_t err_len);
 extern CTable *ldsr_rs_partition_h2(const void *ss, const char *const *ld_dirs, size_t n_ld_dirs,
                                     const char *const *subset, size_t n_subset, int overlapping,
                                     int has_chisq_max, double chisq_max, const char *weights_path,
@@ -363,6 +370,53 @@ SEXP c_ldsr_rg_many(SEXP ss1, SEXP ss2_list, SEXP w_path, SEXP m, SEXP n_blocks,
     return mat;
 }
 
+SEXP c_ldsr_h2_diff(SEXP ss1, SEXP ss2, SEXP w_path, SEXP m, SEXP pp1, SEXP sp1, SEXP pp2, SEXP sp2,
+                    SEXP n_blocks, SEXP twostep, SEXP ret_blocks) {
+    int has_pp1 = (pp1 != R_NilValue);
+    int has_pp2 = (pp2 != R_NilValue);
+    int want_blocks = (Rf_asLogical(ret_blocks) == 1);
+    size_t nb = pos_size(n_blocks, "n_blocks");
+    double out[8];
+    int np = 0;
+    SEXP h1_vec = R_NilValue, h2_vec = R_NilValue;
+    if (want_blocks) {
+        h1_vec = PROTECT(Rf_allocVector(REALSXP, (R_xlen_t)nb)); np++;
+        h2_vec = PROTECT(Rf_allocVector(REALSXP, (R_xlen_t)nb)); np++;
+    }
+    char err[ERR_LEN] = {0};
+    int rc = ldsr_rs_h2_diff(
+        handle_ptr(ss1), handle_ptr(ss2), scalar_str(w_path, "weights"), fin_real(m, "M"),
+        has_pp1, has_pp1 ? fin_real(pp1, "pop_prev1") : 0.0, fin_real(sp1, "sample_prev1"),
+        has_pp2, has_pp2 ? fin_real(pp2, "pop_prev2") : 0.0, fin_real(sp2, "sample_prev2"),
+        nb, fin_real(twostep, "twostep"), out,
+        want_blocks ? REAL(h1_vec) : NULL, want_blocks ? REAL(h2_vec) : NULL,
+        err, sizeof(err));
+    if (rc != 0) { UNPROTECT(np); Rf_error("ldsc_h2_diff failed: %s", err); }
+    SEXP stats_vec = PROTECT(make_dbl_vec(out, 8)); np++;
+    if (!want_blocks) {
+        UNPROTECT(np);
+        return stats_vec;
+    }
+    SEXP lst = PROTECT(Rf_allocVector(VECSXP, 3)); np++;
+    SET_VECTOR_ELT(lst, 0, stats_vec);
+    SET_VECTOR_ELT(lst, 1, h1_vec);
+    SET_VECTOR_ELT(lst, 2, h2_vec);
+    UNPROTECT(np);
+    return lst;
+}
+
+SEXP c_ldsr_rg_diff(SEXP sa, SEXP sb, SEXP sc, SEXP sd, SEXP w_path, SEXP m, SEXP n_blocks, SEXP twostep) {
+    double out[8];
+    char err[ERR_LEN] = {0};
+    int rc = ldsr_rs_rg_diff(
+        handle_ptr(sa), handle_ptr(sb), handle_ptr(sc), handle_ptr(sd),
+        scalar_str(w_path, "weights"), fin_real(m, "M"),
+        pos_size(n_blocks, "n_blocks"), fin_real(twostep, "twostep"),
+        out, err, sizeof(err));
+    if (rc != 0) Rf_error("ldsc_rg_diff failed: %s", err);
+    return make_dbl_vec(out, 8);
+}
+
 static const char **chr_ptrs(SEXP x, size_t *n) {
     if (x == R_NilValue) { *n = 0; return NULL; }
     if (TYPEOF(x) != STRSXP) Rf_error("expected a character vector");
@@ -489,6 +543,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"c_ldsr_weights_snps",  (DL_FUNC) &c_ldsr_weights_snps,  1},
     {"c_ldsr_h2",            (DL_FUNC) &c_ldsr_h2,            7},
     {"c_ldsr_rg_many",       (DL_FUNC) &c_ldsr_rg_many,       6},
+    {"c_ldsr_h2_diff",       (DL_FUNC) &c_ldsr_h2_diff,      11},
+    {"c_ldsr_rg_diff",       (DL_FUNC) &c_ldsr_rg_diff,       8},
     {"c_ldsr_partition_h2",  (DL_FUNC) &c_ldsr_partition_h2,  8},
     {"c_ldsr_celltype",      (DL_FUNC) &c_ldsr_celltype,      8},
     {"c_ldsr_convert_v2",    (DL_FUNC) &c_ldsr_convert_v2,    4},

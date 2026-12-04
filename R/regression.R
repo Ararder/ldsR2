@@ -77,6 +77,96 @@ ldsc_rg <- function(sumstats1, sumstats2, weights = NULL, M = NULL, n_blocks = 2
   out
 }
 
+#' Test whether two SNP heritabilities differ
+#'
+#' Block jackknife test of `h2(trait 1) == h2(trait 2)` on the common SNP set shared by both
+#' traits and the weights panel (Rust implementation of `ldsR::ldsc_h2_diff()`).
+#'
+#' @param sumstat1,sumstat2 summary statistics (tibbles from [from_tidyGWAS()] / [munge()],
+#'   data.frames with `RSID`/`SNP`, `Z`, `N`, or file paths).
+#' @param return_blocks if `TRUE`, return a list with per-block delete values `H1`, `H2`, global
+#'   `h2_1`, `h2_2`, and `n_blocks`.
+#' @param pop_prev1,sample_prev1 optional liability-scale parameters for `sumstat1`.
+#' @param pop_prev2,sample_prev2 optional liability-scale parameters for `sumstat2`.
+#' @inheritParams ldsc_h2
+#'
+#' @return a [tibble::tibble()] with `h2_1`, `h2_2`, `diff`, `diff_jackknife`, `diff_se`, `z`, `p`
+#'   (or a list when `return_blocks = TRUE`).
+#' @export
+ldsc_h2_diff <- function(sumstat1, sumstat2,
+                         return_blocks = FALSE,
+                         pop_prev1 = NULL, sample_prev1 = 0.5,
+                         pop_prev2 = NULL, sample_prev2 = 0.5,
+                         weights = NULL, M = NULL, n_blocks = 200, twostep = 30) {
+  stopifnot("sample_prev1 must be a scalar double" = rlang::is_scalar_double(sample_prev1))
+  stopifnot("sample_prev2 must be a scalar double" = rlang::is_scalar_double(sample_prev2))
+  w <- .resolve_weights(weights, .eur_weights, need_M = TRUE, M = M)
+  M <- w$M %||% 1173569
+  p1 <- .ldsr_handle(sumstat1)
+  p2 <- .ldsr_handle(sumstat2)
+  res <- .Call(
+    c_ldsr_h2_diff, p1, p2, w$path, as.double(M),
+    if (is.null(pop_prev1)) NULL else as.double(pop_prev1), as.double(sample_prev1),
+    if (is.null(pop_prev2)) NULL else as.double(pop_prev2), as.double(sample_prev2),
+    as.integer(n_blocks), as.double(twostep), isTRUE(return_blocks)
+  )
+  if (isTRUE(return_blocks)) {
+    s <- res[[1]]
+    return(list(
+      H1 = res[[2]],
+      H2 = res[[3]],
+      h2_1 = s[[1]],
+      h2_2 = s[[2]],
+      n_blocks = as.integer(n_blocks)
+    ))
+  }
+  tibble::tibble(
+    h2_1 = res[[1]],
+    h2_2 = res[[2]],
+    diff = res[[3]],
+    diff_jackknife = res[[4]],
+    diff_se = res[[5]],
+    z = res[[6]],
+    p = res[[7]]
+  )
+}
+
+#' Test whether two genetic correlations differ
+#'
+#' Block jackknife test of `rG(A, B) == rG(C, D)` on the 4-way common SNP set (Rust
+#' implementation of `ldsR::ldsc_rg_diff()`). A trait may appear in both pairs (e.g.
+#' `rG(A, B)` vs `rG(C, B)`).
+#'
+#' @param pair1 a list of two summary statistics (`list(trait_a, trait_b)`), each a tibble,
+#'   data.frame with `RSID`/`SNP`, `A1`, `A2`, `Z`, `N`, or a file path.
+#' @param pair2 a list of two summary statistics (`list(trait_c, trait_d)`).
+#' @inheritParams ldsc_rg
+#'
+#' @return a [tibble::tibble()] with `rg1`, `rg2`, `diff`, `diff_jackknife`, `diff_se`, `z`, `p`.
+#' @export
+ldsc_rg_diff <- function(pair1, pair2, weights = NULL, M = NULL, n_blocks = 200, twostep = 30) {
+  stopifnot("`pair1` must be a list of two summary statistics" = is.list(pair1) && length(pair1) == 2L)
+  stopifnot("`pair2` must be a list of two summary statistics" = is.list(pair2) && length(pair2) == 2L)
+  w <- .resolve_weights(weights, .eur_weights, need_M = TRUE, M = M)
+  M <- w$M %||% 1173569
+  pa <- .ldsr_handle(pair1[[1]])
+  pb <- .ldsr_handle(pair1[[2]])
+  pc <- .ldsr_handle(pair2[[1]])
+  pd <- .ldsr_handle(pair2[[2]])
+  res <- .Call(
+    c_ldsr_rg_diff, pa, pb, pc, pd, w$path, as.double(M), as.integer(n_blocks), as.double(twostep)
+  )
+  tibble::tibble(
+    rg1 = res[[1]],
+    rg2 = res[[2]],
+    diff = res[[3]],
+    diff_jackknife = res[[4]],
+    diff_se = res[[5]],
+    z = res[[6]],
+    p = res[[7]]
+  )
+}
+
 #' Partitioned heritability (stratified LD score regression)
 #'
 #' Supports `ldsR` v1 Parquet directories, v2 sharded `Float32` directories (with

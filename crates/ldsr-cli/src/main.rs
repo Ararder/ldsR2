@@ -6,7 +6,7 @@ use clap::{Args, Parser, Subcommand};
 use ldsr_api::cache;
 use ldsr_api::handle::SsHandle;
 use ldsr_api::refs::{self, expand_list, parse_subset_annots, resolve_ref_file, EUR_M};
-use ldsr_api::run::{self, CelltypeParams, H2Opts, PartitionParams, RgOpts};
+use ldsr_api::run::{self, CelltypeParams, H2DiffOpts, H2Opts, PartitionParams, RgOpts};
 use ldsr_api::sumout;
 use ldsr_api::table::{Format, Table};
 use ldsr_core::l2::runner::{run_l2, L2Args};
@@ -60,7 +60,7 @@ enum Command {
     /// Ingest a tidyGWAS dataset / parquet / tsv, apply munge QC, write .sspack | .parquet | .tsv | .csv
     FromTidygwas {
         /// tidyGWAS output dir (containing `tidyGWAS_hivestyle/`), the hivestyle dir, or a file
-        #[arg(long = "input", required = true)]
+        #[arg(long = "input", visible_alias = "in", required = true)]
         input: PathBuf,
         /// Output file (.sspack | .parquet | .tsv | .csv)
         #[arg(long = "out", required = true)]
@@ -137,6 +137,62 @@ enum Command {
         common: Common,
     },
 
+    /// Block jackknife test of h2(trait 1) - h2(trait 2) (`ldsc_h2_diff`)
+    H2Diff {
+        #[arg(long = "sumstats1", required = true)]
+        sumstats1: PathBuf,
+        #[arg(long = "sumstats2", required = true)]
+        sumstats2: PathBuf,
+        #[arg(long)]
+        weights: Option<PathBuf>,
+        #[arg(long = "m", default_value_t = EUR_M)]
+        m: f64,
+        #[arg(long = "pop-prev1")]
+        pop_prev1: Option<f64>,
+        #[arg(long = "sample-prev1", default_value_t = 0.5)]
+        sample_prev1: f64,
+        #[arg(long = "pop-prev2")]
+        pop_prev2: Option<f64>,
+        #[arg(long = "sample-prev2", default_value_t = 0.5)]
+        sample_prev2: f64,
+        #[arg(long = "n-blocks", default_value_t = 200)]
+        n_blocks: usize,
+        #[arg(long = "two-step", default_value_t = 30.0)]
+        twostep: f64,
+        #[arg(long, default_value_t = false)]
+        munge: bool,
+        #[arg(long = "n-col", default_value = "N")]
+        n_col: String,
+        #[command(flatten)]
+        common: Common,
+    },
+
+    /// Block jackknife test of rG(A, B) - rG(C, D) (`ldsc_rg_diff`)
+    RgDiff {
+        #[arg(long = "a", required = true)]
+        a: PathBuf,
+        #[arg(long = "b", required = true)]
+        b: PathBuf,
+        #[arg(long = "c", required = true)]
+        c: PathBuf,
+        #[arg(long = "d", required = true)]
+        d: PathBuf,
+        #[arg(long)]
+        weights: Option<PathBuf>,
+        #[arg(long = "m", default_value_t = EUR_M)]
+        m: f64,
+        #[arg(long = "n-blocks", default_value_t = 200)]
+        n_blocks: usize,
+        #[arg(long = "two-step", default_value_t = 30.0)]
+        twostep: f64,
+        #[arg(long, default_value_t = false)]
+        munge: bool,
+        #[arg(long = "n-col", default_value = "N")]
+        n_col: String,
+        #[command(flatten)]
+        common: Common,
+    },
+
     /// Partitioned heritability (`partition_h2`) over one or more LD-score dirs / .ldsrpack files
     PartitionH2 {
         #[arg(long = "sumstats", required = true)]
@@ -170,10 +226,10 @@ enum Command {
         #[arg(long = "sumstats", required = true)]
         sumstats: PathBuf,
         /// Baseline / covariate LD dir or .ldsrpack
-        #[arg(long = "covariate-dir", required = true)]
+        #[arg(long = "covariate-dir", visible_alias = "baseline", required = true)]
         covariate_dir: PathBuf,
         /// Cell-type LD dir or .ldsrpack
-        #[arg(long = "ld-dir", required = true)]
+        #[arg(long = "ld-dir", visible_alias = "celltypes", required = true)]
         ld_dir: PathBuf,
         #[arg(long = "overlapping-annotations", default_value_t = false)]
         overlapping_annotations: bool,
@@ -417,6 +473,41 @@ fn main() -> Result<()> {
                 .collect();
             emit(&run::rg_table(&rows, false), &common)?;
             eprintln!("ldsr2 rg: {} pair(s) in {:.3}s", rows.len(), t0.elapsed().as_secs_f64());
+        }
+
+        Command::H2Diff {
+            sumstats1, sumstats2, weights, m, pop_prev1, sample_prev1, pop_prev2, sample_prev2,
+            n_blocks, twostep, munge, n_col, common,
+        } => {
+            set_threads(common.threads)?;
+            let wpath = w_eur(common.weights_dir.as_deref(), weights.as_deref())?;
+            let wp = cache::get_weights(&wpath)?;
+            let paths = vec![
+                sumstats1.to_string_lossy().into_owned(),
+                sumstats2.to_string_lossy().into_owned(),
+            ];
+            let hs = load_handles(&paths, &n_col, munge, Some(&wp))?;
+            let opts = H2DiffOpts { m, pop_prev1, sample_prev1, pop_prev2, sample_prev2, n_blocks, twostep };
+            let res = run::run_h2_diff(&hs[0], &hs[1], &wpath, &opts)?;
+            emit(&run::h2_diff_table(&res), &common)?;
+            eprintln!("ldsr2 h2-diff: {} SNPs in {:.3}s", res.n_snps, t0.elapsed().as_secs_f64());
+        }
+
+        Command::RgDiff { a, b, c, d, weights, m, n_blocks, twostep, munge, n_col, common } => {
+            set_threads(common.threads)?;
+            let wpath = w_eur(common.weights_dir.as_deref(), weights.as_deref())?;
+            let wp = cache::get_weights(&wpath)?;
+            let paths = vec![
+                a.to_string_lossy().into_owned(),
+                b.to_string_lossy().into_owned(),
+                c.to_string_lossy().into_owned(),
+                d.to_string_lossy().into_owned(),
+            ];
+            let hs = load_handles(&paths, &n_col, munge, Some(&wp))?;
+            let opts = RgOpts { m, n_blocks, twostep };
+            let res = run::run_rg_diff(&hs[0], &hs[1], &hs[2], &hs[3], &wpath, &opts)?;
+            emit(&run::rg_diff_table(&res), &common)?;
+            eprintln!("ldsr2 rg-diff: {} SNPs in {:.3}s", res.n_snps, t0.elapsed().as_secs_f64());
         }
 
         Command::PartitionH2 {

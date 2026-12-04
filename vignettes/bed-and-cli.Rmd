@@ -44,7 +44,7 @@ For full 22-chromosome production runs with hg38 BED files and pre-packed `.ldsc
 # Optional one-time packing of PLINK 1000G panels into zero-copy .ldscref:
 pack_ref(
   bfile_chr = "1000G_EUR_Phase3_plink/1000G.EUR.QC.{chr}",
-  out_chr = "packed_ref/1000G.{chr}.ldscref",
+  out = "packed_ref/1000G.{chr}.ldscref",
   print_snps = "hm_snp.txt",
   chrs = "1-22"
 )
@@ -67,11 +67,13 @@ For HPC pipelines, Snakemake/Nextflow workflows, and automated agents, build the
 ```sh
 cargo build --release -p ldsr-cli      # -> target/release/ldsr2
 
-ldsr2 from-tidygwas --in scz/tidyGWAS_hivestyle --out scz.sspack
+ldsr2 from-tidygwas --input scz/tidyGWAS_hivestyle --out scz.sspack
 ldsr2 h2 --sumstats scz.sspack --pop-prev 0.01 --sample-prev 0.35 --format json
 ldsr2 rg --sumstats1 scz.sspack --sumstats2 bip.sspack,mdd.sspack
+ldsr2 h2-diff --sumstats1 scz.sspack --sumstats2 bip.sspack
+ldsr2 rg-diff --a scz.sspack --b bip.sspack --c scz.sspack --d mdd.sspack
 ldsr2 partition-h2 --sumstats scz.sspack --ld-dirs baseline_v2,yangli_v2 --overlapping-annotations
-ldsr2 celltype --sumstats scz.sspack --baseline baseline_v2 --celltypes yangli_v2
+ldsr2 celltype --sumstats scz.sspack --covariate-dir baseline_v2 --ld-dir yangli_v2
 ldsr2 l2 --bed enhancers.bed.gz --genome-build hg38 --chain hg38ToHg19.over.chain.gz \
   --ref-chr "1000G.{chr}.ldscref" --out-format ldsr-v2 --out out/enhancers_v2
 ```

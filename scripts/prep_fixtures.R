@@ -1,9 +1,10 @@
 #!/usr/bin/env Rscript
 # Prepare authentic genome-wide tidyGWAS_hivestyle fixtures and pure-R ldsR
-# ground-truth reference CSVs under /home/arvhar/ldsc-speedup/results/tmp/ldsr_bench/.
+# ground-truth reference CSVs under LDSR_BENCH_DIR.
 # NEVER writes generated data into the git repository.
 
-.libPaths(c("/home/arvhar/ldsc-speedup/results/tmp/r_lib_ldsr_pure", .libPaths()))
+pure_r_lib <- Sys.getenv("LDSR_PURE_R_LIB", unset = "")
+if (nzchar(pure_r_lib)) .libPaths(c(pure_r_lib, .libPaths()))
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -16,13 +17,15 @@ suppressPackageStartupMessages({
 
 stopifnot("Expected pure-R ldsR without compiled libs/" = !dir.exists(file.path(find.package("ldsR"), "libs")))
 
-bench_dir <- "/home/arvhar/ldsc-speedup/results/tmp/ldsr_bench"
+bench_dir <- Sys.getenv("LDSR_BENCH_DIR", unset = file.path(tempdir(), "ldsr_bench"))
 sumstats_dir <- file.path(bench_dir, "sumstats")
 tidygwas_dir <- file.path(bench_dir, "tidygwas_fixtures")
 r_ref_dir <- file.path(bench_dir, "r_ref")
 hea_20_dir <- file.path(bench_dir, "hea_20")
-sldsc_dir <- "/projects/arvid/data/sldsc/ldsR_ldscores"
-smoke_dir <- "/projects/arvid/data/eval_runs/20261203-164124-smoke/smoke_standard_grch37/output/tidyGWAS_hivestyle"
+sldsc_dir <- Sys.getenv("LDSR_SLDSC_DIR", unset = "")
+smoke_dir <- Sys.getenv("LDSR_SMOKE_DIR", unset = "")
+stopifnot("Set LDSR_SLDSC_DIR to the ldsR LD-score directory" = nzchar(sldsc_dir))
+stopifnot("Set LDSR_SMOKE_DIR to a tidyGWAS_hivestyle smoke directory" = nzchar(smoke_dir))
 
 dir.create(tidygwas_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create(r_ref_dir, recursive = TRUE, showWarnings = FALSE)

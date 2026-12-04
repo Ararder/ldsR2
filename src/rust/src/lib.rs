@@ -14,7 +14,7 @@ use clap::Parser;
 use ldsr_api::cache;
 use ldsr_api::handle::{make_sumstats, SsHandle};
 use ldsr_api::munge::{munge_keep, MungeInput};
-use ldsr_api::run::{self, CelltypeParams, H2Opts, PartitionParams, RgOpts};
+use ldsr_api::run::{self, CelltypeParams, H2DiffOpts, H2Opts, PartitionParams, RgOpts};
 use ldsr_api::table::{Cell, Table};
 use ldsr_core::l2::runner::{run_l2, L2Args};
 use ldsr_core::reg::io::{
@@ -541,6 +541,104 @@ pub unsafe extern "C" fn ldsr_rs_rg_many(
                 r.n_snps as f64,
             ]);
         }
+        Ok(())
+    });
+    status(r, err_buf, err_len)
+}
+
+/// `ldsc_h2_diff`: writes 8 doubles (`h2_1, h2_2, diff, diff_jackknife, diff_se, z, p, n_snps`)
+/// and optionally `n_blocks` delete values into `out_h1` and `out_h2` when non-null.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn ldsr_rs_h2_diff(
+    ss1: *const c_void,
+    ss2: *const c_void,
+    weights_path: *const c_char,
+    m: f64,
+    has_pop_prev1: c_int,
+    pop_prev1: f64,
+    sample_prev1: f64,
+    has_pop_prev2: c_int,
+    pop_prev2: f64,
+    sample_prev2: f64,
+    n_blocks: usize,
+    twostep: f64,
+    out8: *mut f64,
+    out_h1: *mut f64,
+    out_h2: *mut f64,
+    err_buf: *mut c_char,
+    err_len: usize,
+) -> c_int {
+    let r = guard(|| -> Result<()> {
+        let s1 = handle_ref(ss1)?.clone();
+        let s2 = handle_ref(ss2)?.clone();
+        let w = cstr_req(weights_path, "weights_path")?;
+        let opts = H2DiffOpts {
+            m,
+            pop_prev1: if has_pop_prev1 != 0 { Some(pop_prev1) } else { None },
+            sample_prev1,
+            pop_prev2: if has_pop_prev2 != 0 { Some(pop_prev2) } else { None },
+            sample_prev2,
+            n_blocks,
+            twostep,
+        };
+        let res = run::run_h2_diff(&s1, &s2, Path::new(&w), &opts)?;
+        let o = std::slice::from_raw_parts_mut(out8, 8);
+        o.copy_from_slice(&[
+            res.h2_1,
+            res.h2_2,
+            res.diff,
+            res.diff_jackknife,
+            res.diff_se,
+            res.z,
+            res.p,
+            res.n_snps as f64,
+        ]);
+        if !out_h1.is_null() {
+            std::slice::from_raw_parts_mut(out_h1, n_blocks).copy_from_slice(&res.h1_blocks);
+        }
+        if !out_h2.is_null() {
+            std::slice::from_raw_parts_mut(out_h2, n_blocks).copy_from_slice(&res.h2_blocks);
+        }
+        Ok(())
+    });
+    status(r, err_buf, err_len)
+}
+
+/// `ldsc_rg_diff`: writes 8 doubles (`rg1, rg2, diff, diff_jackknife, diff_se, z, p, n_snps`).
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn ldsr_rs_rg_diff(
+    sa: *const c_void,
+    sb: *const c_void,
+    sc: *const c_void,
+    sd: *const c_void,
+    weights_path: *const c_char,
+    m: f64,
+    n_blocks: usize,
+    twostep: f64,
+    out8: *mut f64,
+    err_buf: *mut c_char,
+    err_len: usize,
+) -> c_int {
+    let r = guard(|| -> Result<()> {
+        let ha = handle_ref(sa)?.clone();
+        let hb = handle_ref(sb)?.clone();
+        let hc = handle_ref(sc)?.clone();
+        let hd = handle_ref(sd)?.clone();
+        let w = cstr_req(weights_path, "weights_path")?;
+        let res = run::run_rg_diff(&ha, &hb, &hc, &hd, Path::new(&w), &RgOpts { m, n_blocks, twostep })?;
+        let o = std::slice::from_raw_parts_mut(out8, 8);
+        o.copy_from_slice(&[
+            res.rg1,
+            res.rg2,
+            res.diff,
+            res.diff_jackknife,
+            res.diff_se,
+            res.z,
+            res.p,
+            res.n_snps as f64,
+        ]);
         Ok(())
     });
     status(r, err_buf, err_len)

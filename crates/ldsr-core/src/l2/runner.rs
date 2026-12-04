@@ -584,9 +584,6 @@ fn resolve_chain_path(args: &L2Args) -> Result<Option<PathBuf>> {
                     candidates.push(root.join("data/liftover/hg38ToHg19.over.chain.gz"));
                 }
             }
-            candidates.push(PathBuf::from(
-                "/projects/arvid/data/sldsc/liftover/hg38ToHg19.over.chain.gz",
-            ));
             for c in &candidates {
                 if c.exists() {
                     return Ok(Some(c.clone()));

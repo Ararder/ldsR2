@@ -4,7 +4,10 @@
 use arrow_array::{ArrayRef, Float64Array, RecordBatch, StringArray};
 use arrow_schema::{DataType, Field, Schema};
 use ldsr_api::handle::{make_sumstats, SsHandle};
-use ldsr_api::run::{h2_table, rg_table, run_h2, run_rg_one_vs_many, run_rg_pairs, H2Opts, RgOpts};
+use ldsr_api::run::{
+    h2_table, rg_table, run_h2, run_h2_diff, run_rg_diff, run_rg_one_vs_many, run_rg_pairs,
+    H2DiffOpts, H2Opts, RgOpts,
+};
 use ldsr_api::table::Format;
 use ldsr_api::cache;
 use ldsr_core::reg::io::{allele_key, snp_key};
@@ -100,6 +103,36 @@ fn h2_rg_on_synthetic_data() {
     let mut buf = Vec::new();
     rg_table(&rows, true).write(&mut buf, Format::Json).unwrap();
     assert!(String::from_utf8(buf).unwrap().contains("\"h2_trait_se\""));
+
+    // h2_diff: observed + liability scale, plus identical traits -> diff == 0, z/p == NaN
+    let hd_opts = H2DiffOpts {
+        m: 5000.0,
+        pop_prev1: Some(0.01),
+        sample_prev1: 0.35,
+        pop_prev2: Some(0.02),
+        sample_prev2: 0.5,
+        n_blocks: 20,
+        twostep: 30.0,
+    };
+    let hd = run_h2_diff(&a, &b, &wpath, &hd_opts).unwrap();
+    assert_eq!(hd.n_snps, N_SNPS);
+    assert_eq!(hd.h1_blocks.len(), 20);
+    assert!((hd.diff - (hd.h2_1 - hd.h2_2)).abs() < 1e-12);
+    assert!(hd.diff_se.is_finite() && hd.z.is_finite() && hd.p.is_finite());
+
+    let hd_same = run_h2_diff(&a, &a, &wpath, &H2DiffOpts { m: 5000.0, n_blocks: 20, ..H2DiffOpts::default() }).unwrap();
+    assert_eq!(hd_same.diff, 0.0);
+    assert!(hd_same.z.is_nan() && hd_same.p.is_nan());
+
+    // rg_diff: 4-way merge with allele flips + identical pairs
+    let rd = run_rg_diff(&a, &b, &a, &c, &wpath, &rg_opts).unwrap();
+    assert_eq!(rd.n_snps, N_SNPS);
+    assert!((rd.diff - (rd.rg1 - rd.rg2)).abs() < 1e-12);
+    assert!(rd.diff_se.is_finite() && rd.z.is_finite() && rd.p.is_finite());
+
+    let rd_same = run_rg_diff(&a, &b, &a, &b, &wpath, &rg_opts).unwrap();
+    assert_eq!(rd_same.diff, 0.0);
+    assert!(rd_same.z.is_nan() && rd_same.p.is_nan());
 
     // handles without alleles must be rejected for rg
     let mut st2 = 5u64;

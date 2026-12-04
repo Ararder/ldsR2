@@ -35,15 +35,18 @@ reference:
     contents:
       - from_tidyGWAS
       - munge
+      - to_rsid
       - calc_effective_n
       - reference_snps
       - ldsr_example_data
 
   - title: Heritability & S-LDSC Regression
-    desc: Univariate heritability, cross-trait genetic correlation, partitioned heritability, and cell-type enrichment.
+    desc: Univariate heritability, cross-trait genetic correlation, block-jackknife difference tests, partitioned heritability, and cell-type enrichment.
     contents:
       - ldsc_h2
+      - ldsc_h2_diff
       - ldsc_rg
+      - ldsc_rg_diff
       - partition_h2
       - celltype_analysis
       - liability_h2

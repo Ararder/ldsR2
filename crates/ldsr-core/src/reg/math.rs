@@ -109,6 +109,9 @@ pub fn erfc_c(x: f64) -> f64 {
 /// Exact two-sided p-value from normal z-score (`stats::pchisq(z^2, df = 1, lower.tail = FALSE)`).
 #[inline]
 pub fn p_from_z(z: f64) -> f64 {
+    if z.is_nan() {
+        return f64::NAN;
+    }
     if !z.is_finite() {
         return 0.0;
     }
@@ -748,6 +751,34 @@ pub struct RgResult {
     pub z: f64,
     pub p: f64,
     pub n_snps: usize,
+    /// Per-block rG delete values (`n_blocks`).
+    pub rg_delete: Vec<f64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct H2DiffResult {
+    pub h2_1: f64,
+    pub h2_2: f64,
+    pub diff: f64,
+    pub diff_jackknife: f64,
+    pub diff_se: f64,
+    pub z: f64,
+    pub p: f64,
+    pub n_snps: usize,
+    pub h1_blocks: Vec<f64>,
+    pub h2_blocks: Vec<f64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RgDiffResult {
+    pub rg1: f64,
+    pub rg2: f64,
+    pub diff: f64,
+    pub diff_jackknife: f64,
+    pub diff_se: f64,
+    pub z: f64,
+    pub p: f64,
+    pub n_snps: usize,
 }
 
 /// Output of the fused two-step univariate engine (shared by `ldsc_h2`, `gencov`, and
@@ -1163,13 +1194,16 @@ fn rg_from_h2(
     let rg_ratio = gcov / (res1.h2 * res2.h2).sqrt();
     let nb = n_blocks as f64;
     let nb1 = (n_blocks - 1) as f64;
+    let mut rg_delete = Vec::with_capacity(n_blocks);
     let mut pseudo_rg = Vec::with_capacity(n_blocks);
     for b in 0..n_blocks {
         let numer = ts.delete_values[b * 2 + 1] * m / nbar;
         let d1 = res1.delete_values[b * 2 + 1] * m / res1.nbar;
         let d2 = res2.delete_values[b * 2 + 1] * m / res2.nbar;
         let denom = (d1 * d2).sqrt();
-        pseudo_rg.push(nb * rg_ratio - nb1 * numer / denom);
+        let del = numer / denom;
+        rg_delete.push(del);
+        pseudo_rg.push(nb * rg_ratio - nb1 * del);
     }
     let (_, _, se_rg) = jackknife_cov_from_pseudo(&pseudo_rg, n_blocks, 1);
     let rg_se = se_rg[0];
@@ -1188,6 +1222,135 @@ fn rg_from_h2(
         gcov_int: ts.int,
         gcov_int_se: ts.int_se,
         mean_z1z2,
+        z,
+        p,
+        n_snps: n_snp,
+        rg_delete,
+    })
+}
+
+/// Block jackknife test of `h2(trait 1) - h2(trait 2)` on a common SNP set (`ldsR::ldsc_h2_diff`).
+#[allow(clippy::too_many_arguments)]
+pub fn ldsc_h2_diff_core(
+    z1: &[f64],
+    n1: &[f64],
+    z2: &[f64],
+    n2: &[f64],
+    ld: &[f64],
+    w_ld: &[f64],
+    m: f64,
+    n_blocks: usize,
+    pop_prev1: Option<f64>,
+    sample_prev1: f64,
+    pop_prev2: Option<f64>,
+    sample_prev2: f64,
+    twostep: f64,
+) -> Result<H2DiffResult> {
+    let n_snp = z1.len();
+    if n_snp < n_blocks {
+        bail!("Number of overlapping SNPs ({}) < n_blocks ({})", n_snp, n_blocks);
+    }
+    let (r1, r2) = rayon::join(
+        || ldsc_h2_core(z1, ld, w_ld, n1, m, n_blocks, None, 0.5, twostep),
+        || ldsc_h2_core(z2, ld, w_ld, n2, m, n_blocks, None, 0.5, twostep),
+    );
+    let res1 = r1?;
+    let res2 = r2?;
+
+    let mut h1_blocks: Vec<f64> = (0..n_blocks)
+        .map(|b| res1.delete_values[b * 2 + 1] * m / res1.nbar)
+        .collect();
+    let mut h2_blocks: Vec<f64> = (0..n_blocks)
+        .map(|b| res2.delete_values[b * 2 + 1] * m / res2.nbar)
+        .collect();
+    let mut h2_1 = res1.h2;
+    let mut h2_2 = res2.h2;
+
+    if let Some(k1) = pop_prev1 {
+        for v in &mut h1_blocks {
+            *v = liability_h2(*v, k1, sample_prev1);
+        }
+        h2_1 = liability_h2(h2_1, k1, sample_prev1);
+    }
+    if let Some(k2) = pop_prev2 {
+        for v in &mut h2_blocks {
+            *v = liability_h2(*v, k2, sample_prev2);
+        }
+        h2_2 = liability_h2(h2_2, k2, sample_prev2);
+    }
+
+    let diff = h2_1 - h2_2;
+    let nb = n_blocks as f64;
+    let nb1 = (n_blocks - 1) as f64;
+    let pseudo: Vec<f64> = (0..n_blocks)
+        .map(|b| nb * diff - nb1 * (h1_blocks[b] - h2_blocks[b]))
+        .collect();
+    let (mean_p, _, se_p) = jackknife_cov_from_pseudo(&pseudo, n_blocks, 1);
+    let diff_jackknife = mean_p[0];
+    let diff_se = se_p[0];
+    let z = diff_jackknife / diff_se;
+    let p = p_from_z(z);
+
+    Ok(H2DiffResult {
+        h2_1,
+        h2_2,
+        diff,
+        diff_jackknife,
+        diff_se,
+        z,
+        p,
+        n_snps: n_snp,
+        h1_blocks,
+        h2_blocks,
+    })
+}
+
+/// Block jackknife test of `rG(A, B) - rG(C, D)` on a common SNP set (`ldsR::ldsc_rg_diff`).
+#[allow(clippy::too_many_arguments)]
+pub fn ldsc_rg_diff_core(
+    z_a: &[f64],
+    n_a: &[f64],
+    z_b: &[f64],
+    n_b: &[f64],
+    z_c: &[f64],
+    n_c: &[f64],
+    z_d: &[f64],
+    n_d: &[f64],
+    ld: &[f64],
+    w_ld: &[f64],
+    m: f64,
+    n_blocks: usize,
+    twostep: f64,
+) -> Result<RgDiffResult> {
+    let n_snp = z_a.len();
+    if n_snp < n_blocks {
+        bail!("Number of overlapping SNPs ({}) < n_blocks ({})", n_snp, n_blocks);
+    }
+    let (ab, cd) = rayon::join(
+        || ldsc_rg_core(z_a, n_a, z_b, n_b, ld, w_ld, m, n_blocks, twostep),
+        || ldsc_rg_core(z_c, n_c, z_d, n_d, ld, w_ld, m, n_blocks, twostep),
+    );
+    let ab = ab?;
+    let cd = cd?;
+
+    let diff = ab.rg - cd.rg;
+    let nb = n_blocks as f64;
+    let nb1 = (n_blocks - 1) as f64;
+    let pseudo: Vec<f64> = (0..n_blocks)
+        .map(|b| nb * diff - nb1 * (ab.rg_delete[b] - cd.rg_delete[b]))
+        .collect();
+    let (mean_p, _, se_p) = jackknife_cov_from_pseudo(&pseudo, n_blocks, 1);
+    let diff_jackknife = mean_p[0];
+    let diff_se = se_p[0];
+    let z = diff_jackknife / diff_se;
+    let p = p_from_z(z);
+
+    Ok(RgDiffResult {
+        rg1: ab.rg,
+        rg2: cd.rg,
+        diff,
+        diff_jackknife,
+        diff_se,
         z,
         p,
         n_snps: n_snp,

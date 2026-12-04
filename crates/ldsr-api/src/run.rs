@@ -10,8 +10,9 @@ use ldsr_core::reg::io::{
     compute_cross_overlap, compute_overlap_matrix, CommonAnnotCol, LdDirData, WeightsPanel,
 };
 use ldsr_core::reg::math::{
-    celltype_analysis_core_cols, ldsc_h2_core, ldsc_rg_many_core, partition_h2_core_cols, H2Result,
-    LdCol, LdData, PartitionRow, RgPair, RgResult,
+    celltype_analysis_core_cols, ldsc_h2_core, ldsc_h2_diff_core, ldsc_rg_diff_core,
+    ldsc_rg_many_core, partition_h2_core_cols, H2DiffResult, H2Result, LdCol, LdData, PartitionRow,
+    RgDiffResult, RgPair, RgResult,
 };
 use rayon::prelude::*;
 use std::path::{Path, PathBuf};
@@ -262,6 +263,202 @@ pub fn rg_table(rows: &[(String, String, RgResult)], ldsr_names: bool) -> Table 
             Cell::I(r.n_snps as i64),
         ]);
     }
+    t
+}
+
+// =============================================================================================
+// h2_diff / rg_diff
+// =============================================================================================
+
+#[derive(Debug, Clone)]
+pub struct H2DiffOpts {
+    pub m: f64,
+    pub pop_prev1: Option<f64>,
+    pub sample_prev1: f64,
+    pub pop_prev2: Option<f64>,
+    pub sample_prev2: f64,
+    pub n_blocks: usize,
+    pub twostep: f64,
+}
+
+impl Default for H2DiffOpts {
+    fn default() -> Self {
+        Self {
+            m: crate::refs::EUR_M,
+            pop_prev1: None,
+            sample_prev1: 0.5,
+            pop_prev2: None,
+            sample_prev2: 0.5,
+            n_blocks: 200,
+            twostep: 30.0,
+        }
+    }
+}
+
+/// Block jackknife test of `h2(s1) - h2(s2)` on their common SNP set (`ldsR::ldsc_h2_diff`).
+pub fn run_h2_diff(
+    s1: &Arc<SsHandle>,
+    s2: &Arc<SsHandle>,
+    wp_path: &Path,
+    opts: &H2DiffOpts,
+) -> Result<H2DiffResult> {
+    let wp = cache::get_weights(wp_path)?;
+    let n_w = wp.keys.len();
+    cache::with_pool(|| {
+        let (sl1, sl2) = rayon::join(
+            || s1.slots_for(wp_path, &wp),
+            || s2.slots_for(wp_path, &wp),
+        );
+        let cap = s1.len().min(s2.len()).min(n_w);
+        let (mut z1, mut n1, mut z2, mut n2, mut ld) = (
+            Vec::with_capacity(cap),
+            Vec::with_capacity(cap),
+            Vec::with_capacity(cap),
+            Vec::with_capacity(cap),
+            Vec::with_capacity(cap),
+        );
+        for wi in 0..n_w {
+            let i1 = sl1[wi];
+            let i2 = sl2[wi];
+            if i1 != u32::MAX && i2 != u32::MAX {
+                z1.push(s1.ss.z[i1 as usize]);
+                n1.push(s1.ss.n[i1 as usize]);
+                z2.push(s2.ss.z[i2 as usize]);
+                n2.push(s2.ss.n[i2 as usize]);
+                ld.push(wp.l2[wi]);
+            }
+        }
+        ldsc_h2_diff_core(
+            &z1,
+            &n1,
+            &z2,
+            &n2,
+            &ld,
+            &ld,
+            opts.m,
+            opts.n_blocks,
+            opts.pop_prev1,
+            opts.sample_prev1,
+            opts.pop_prev2,
+            opts.sample_prev2,
+            opts.twostep,
+        )
+        .with_context(|| {
+            format!(
+                "ldsc_h2_diff failed for '{}' vs '{}' ({} SNPs after merge)",
+                s1.ss.name,
+                s2.ss.name,
+                z1.len()
+            )
+        })
+    })
+}
+
+pub fn h2_diff_table(r: &H2DiffResult) -> Table {
+    let mut t = Table::new(&[
+        "h2_1", "h2_2", "diff", "diff_jackknife", "diff_se", "z", "p", "n_snps",
+    ]);
+    t.push(vec![
+        Cell::F(r.h2_1),
+        Cell::F(r.h2_2),
+        Cell::F(r.diff),
+        Cell::F(r.diff_jackknife),
+        Cell::F(r.diff_se),
+        Cell::F(r.z),
+        Cell::F(r.p),
+        Cell::I(r.n_snps as i64),
+    ]);
+    t
+}
+
+/// Block jackknife test of `rG(a, b) - rG(c, d)` on the 4-way common SNP set (`ldsR::ldsc_rg_diff`).
+pub fn run_rg_diff(
+    a: &Arc<SsHandle>,
+    b: &Arc<SsHandle>,
+    c: &Arc<SsHandle>,
+    d: &Arc<SsHandle>,
+    wp_path: &Path,
+    opts: &RgOpts,
+) -> Result<RgDiffResult> {
+    for h in [a, b, c, d] {
+        if !h.has_alleles() {
+            bail!("ldsc_rg_diff requires A1/A2 alleles (trait '{}' has none)", h.ss.name);
+        }
+    }
+    let wp = cache::get_weights(wp_path)?;
+    let n_w = wp.keys.len();
+    cache::with_pool(|| {
+        let handles = [a, b, c, d];
+        let slots: Vec<Arc<Vec<u32>>> = handles.par_iter().map(|h| h.slots_for(wp_path, &wp)).collect();
+        let (sla, slb, slc, sld) = (&slots[0], &slots[1], &slots[2], &slots[3]);
+        let cap = a.len().min(b.len()).min(c.len()).min(d.len()).min(n_w);
+        let (mut za, mut na, mut zb, mut nb, mut zc, mut nc, mut zd, mut nd, mut ld) = (
+            Vec::with_capacity(cap),
+            Vec::with_capacity(cap),
+            Vec::with_capacity(cap),
+            Vec::with_capacity(cap),
+            Vec::with_capacity(cap),
+            Vec::with_capacity(cap),
+            Vec::with_capacity(cap),
+            Vec::with_capacity(cap),
+            Vec::with_capacity(cap),
+        );
+        #[inline]
+        fn align(a1_ref: u64, a2_ref: u64, a1: u64, a2: u64, z: f64) -> Option<f64> {
+            if a1_ref == a1 && a2_ref == a2 {
+                Some(z)
+            } else if a1_ref == a2 && a2_ref == a1 {
+                Some(-z)
+            } else {
+                None
+            }
+        }
+        for wi in 0..n_w {
+            let (ia, ib, ic, id) = (sla[wi], slb[wi], slc[wi], sld[wi]);
+            if ia == u32::MAX || ib == u32::MAX || ic == u32::MAX || id == u32::MAX {
+                continue;
+            }
+            let (ia, ib, ic, id) = (ia as usize, ib as usize, ic as usize, id as usize);
+            let (a1, a2) = (a.ss.a1[ia], a.ss.a2[ia]);
+            let Some(zb_v) = align(a1, a2, b.ss.a1[ib], b.ss.a2[ib], b.ss.z[ib]) else { continue };
+            let Some(zc_v) = align(a1, a2, c.ss.a1[ic], c.ss.a2[ic], c.ss.z[ic]) else { continue };
+            let Some(zd_v) = align(a1, a2, d.ss.a1[id], d.ss.a2[id], d.ss.z[id]) else { continue };
+            za.push(a.ss.z[ia]);
+            na.push(a.ss.n[ia]);
+            zb.push(zb_v);
+            nb.push(b.ss.n[ib]);
+            zc.push(zc_v);
+            nc.push(c.ss.n[ic]);
+            zd.push(zd_v);
+            nd.push(d.ss.n[id]);
+            ld.push(wp.l2[wi]);
+        }
+        ldsc_rg_diff_core(
+            &za, &na, &zb, &nb, &zc, &nc, &zd, &nd, &ld, &ld, opts.m, opts.n_blocks, opts.twostep,
+        )
+        .with_context(|| {
+            format!(
+                "ldsc_rg_diff failed for ('{}','{}') vs ('{}','{}') ({} SNPs after merge)",
+                a.ss.name, b.ss.name, c.ss.name, d.ss.name, za.len()
+            )
+        })
+    })
+}
+
+pub fn rg_diff_table(r: &RgDiffResult) -> Table {
+    let mut t = Table::new(&[
+        "rg1", "rg2", "diff", "diff_jackknife", "diff_se", "z", "p", "n_snps",
+    ]);
+    t.push(vec![
+        Cell::F(r.rg1),
+        Cell::F(r.rg2),
+        Cell::F(r.diff),
+        Cell::F(r.diff_jackknife),
+        Cell::F(r.diff_se),
+        Cell::F(r.z),
+        Cell::F(r.p),
+        Cell::I(r.n_snps as i64),
+    ]);
     t
 }
 

@@ -11,7 +11,7 @@ suppressPackageStartupMessages({
   library(arrow)
 })
 
-bench_dir <- "/home/arvhar/ldsc-speedup/results/tmp/ldsr_bench"
+bench_dir <- Sys.getenv("LDSR_BENCH_DIR", unset = file.path(tempdir(), "ldsr_bench"))
 sumstats_dir <- file.path(bench_dir, "sumstats")
 tg_dir <- file.path(bench_dir, "tidygwas_fixtures")
 r_ref_dir <- file.path(bench_dir, "r_ref")
@@ -21,17 +21,17 @@ extdata_packed <- file.path(bench_dir, "extdata_packed")
 cli_out_dir <- file.path(bench_dir, "cli_verify")
 e2e_dir <- file.path(bench_dir, "e2e_bed")
 
-sldsc_dir <- "/projects/arvid/data/sldsc/ldsR_ldscores"
-smoke_dir <- "/projects/arvid/data/eval_runs/20261203-164124-smoke/smoke_standard_grch37/output/tidyGWAS_hivestyle"
-packed_ref_pat <- "/home/arvhar/ldsc-speedup/results/tmp/regression/packed_ref/1000G.{chr}.ldscref"
-chain_path <- "/home/arvhar/ldsc-speedup/data/liftover/hg38ToHg19.over.chain.gz"
+sldsc_dir <- Sys.getenv("LDSR_SLDSC_DIR", unset = "")
+smoke_dir <- Sys.getenv("LDSR_SMOKE_DIR", unset = "")
+packed_ref_pat <- Sys.getenv("LDSR_PACKED_REF_PAT", unset = "")
+chain_path <- Sys.getenv("LDSR_CHAIN_PATH", unset = "")
 
-repo_root <- "/home/arvhar/ldsc-speedup/ldsR2"
+repo_root <- Sys.getenv("LDSR_REPO_ROOT", unset = getwd())
 cli_bin <- file.path(repo_root, "target/release/ldsr2")
 extdata_src <- file.path(repo_root, "inst/extdata")
 
-pure_r_lib <- "/home/arvhar/ldsc-speedup/results/tmp/r_lib_ldsr_pure"
-ldsrrs_lib <- "/home/arvhar/ldsc-speedup/results/tmp/r_lib_ldsrrs"
+pure_r_lib <- Sys.getenv("LDSR_PURE_R_LIB", unset = "")
+ldsrrs_lib <- Sys.getenv("LDSR_PKG_LIB", unset = "")
 
 dir.create(v2_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create(packed_dir, recursive = TRUE, showWarnings = FALSE)
@@ -42,7 +42,9 @@ dir.create(e2e_dir, recursive = TRUE, showWarnings = FALSE)
 stopifnot(file.exists(cli_bin))
 
 # Load both pure-R ldsR and Rust-backed ldsR2 side-by-side!
-.libPaths(c(ldsrrs_lib, pure_r_lib, .libPaths()))
+extra_libs <- c(ldsrrs_lib, pure_r_lib)
+extra_libs <- extra_libs[nzchar(extra_libs)]
+if (length(extra_libs) > 0L) .libPaths(c(extra_libs, .libPaths()))
 stopifnot(!dir.exists(file.path(find.package("ldsR"), "libs")))
 library(ldsR2)
 

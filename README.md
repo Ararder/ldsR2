@@ -1,13 +1,13 @@
 # ldsR2
 
-Unified, ultra-fast Rust-backed R package and standalone CLI for **Bulik-Sullivan LDSC / S-LDSC** (both `--l2` / BED + pure-Rust hg38→hg19 liftover LD-score computation **and** `ldsc_h2`, `ldsc_rg`, `partition_h2`, `celltype_analysis`, `from_tidyGWAS`, `munge`).
+Unified, ultra-fast Rust-backed R package and standalone CLI for **Bulik-Sullivan LDSC / S-LDSC** (both `--l2` / BED + pure-Rust hg38→hg19 liftover LD-score computation **and** `ldsc_h2`, `ldsc_rg`, `ldsc_h2_diff`, `ldsc_rg_diff`, `partition_h2`, `celltype_analysis`, `from_tidyGWAS`, `munge`, `to_rsid`).
 
 Documentation & articles: **https://ararder.github.io/ldsR2/**
 
 | Interface | What | Where |
 |---|---|---|
 | **R package `ldsR2`** | In-process, zero-copy C ABI (`EXTPTRSXP` cached `Arc<Sumstats>` handle); installs side-by-side with `ldsR` | `R/`, `src/`, `DESCRIPTION` |
-| **CLI `ldsr2`** | Standalone Rust binary for HPC & agents: `l2`, `from-tidygwas`, `h2`, `rg`, `partition-h2`, `celltype`, `convert-v2`, `pack-*` | `crates/ldsr-cli` |
+| **CLI `ldsr2`** | Standalone Rust binary for HPC & agents: `l2`, `from-tidygwas`, `h2`, `rg`, `h2-diff`, `rg-diff`, `partition-h2`, `celltype`, `convert-v2`, `pack-*` | `crates/ldsr-cli` |
 | **Docker** | Standalone multi-stage image (CLI by default, `--target r` adds `ldsR2`) | `Dockerfile` |
 
 ---
@@ -90,11 +90,13 @@ Measured on a 1.1M-SNP schizophrenia GWAS (`scz` + `mdd`, `bip`, `edu`, `iq`) ac
 ```sh
 cargo build --release -p ldsr-cli          # -> target/release/ldsr2
 
-ldsr2 from-tidygwas --in scz/tidyGWAS_hivestyle --out scz.sspack
+ldsr2 from-tidygwas --input scz/tidyGWAS_hivestyle --out scz.sspack
 ldsr2 h2 --sumstats scz.sspack --pop-prev 0.01 --sample-prev 0.35 --format json
 ldsr2 rg --sumstats1 scz.sspack --sumstats2 bip.sspack,mdd.sspack
+ldsr2 h2-diff --sumstats1 scz.sspack --sumstats2 bip.sspack
+ldsr2 rg-diff --a scz.sspack --b bip.sspack --c scz.sspack --d mdd.sspack
 ldsr2 partition-h2 --sumstats scz.sspack --ld-dirs baseline_v2,yangli_v2 --overlapping-annotations
-ldsr2 celltype --sumstats scz.sspack --baseline baseline_v2 --celltypes yangli_v2
+ldsr2 celltype --sumstats scz.sspack --covariate-dir baseline_v2 --ld-dir yangli_v2
 ldsr2 l2 --bed enhancers.bed.gz --genome-build hg38 --chain hg38ToHg19.over.chain.gz \
   --ref-chr "1000G.{chr}.ldscref" --out-format ldsr-v2 --out out/enhancers_v2
 ```
@@ -102,4 +104,6 @@ ldsr2 l2 --bed enhancers.bed.gz --genome-build hg38 --chain hg38ToHg19.over.chai
 ```sh
 docker build -t ldsr2 .                    # Standalone slim CLI image (default)
 docker build --target r -t ldsr2:r .       # R 4.4 image with ldsR2 + ldsr2 CLI
+# Or pull prebuilt CLI image into Apptainer on HPC:
+apptainer pull ldsr2.sif docker://ghcr.io/ararder/ldsr2:latest
 ```
