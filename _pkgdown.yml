@@ -5,20 +5,26 @@ template:
   bootswatch: flatly
 
 home:
-  title: "ldsR2 — Ultra-Fast LD Score Regression in R & Rust"
+  title: "ldsR2 — LD Score Regression, up to 2,000x Faster"
   description: >
-    In-process Rust engine for LDSC / S-LDSC regression (ldsc_h2, ldsc_rg,
-    partition_h2, celltype_analysis), native parallel tidyGWAS ingestion,
-    and BED/liftover LD-score computation.
+    In-process Rust-backed R package and CLI for LDSC and stratified LDSC:
+    compute LD scores from BED files in ~1 second and run h2, rg, partitioned h2,
+    and cell-type enrichment in milliseconds.
 
 navbar:
   structure:
-    left:  [intro, articles, reference]
+    left:  [intro, sldsc, methods, articles, reference]
     right: [search, github]
   components:
     intro:
       text: Get started
       href: articles/getting-started.html
+    sldsc:
+      text: S-LDSC from BED
+      href: articles/sldsc-from-bed.html
+    methods:
+      text: Methods
+      href: articles/methods.html
     articles:
       text: Guides
       menu:
@@ -28,8 +34,10 @@ navbar:
           href: articles/sldsc-from-bed.html
         - text: "Partitioned h2 & cell-type enrichment"
           href: articles/partitioned-heritability.html
-        - text: "BED to LD scores, CLI & benchmarks"
+        - text: "BED to LD scores & standalone CLI"
           href: articles/bed-and-cli.html
+        - text: "Methods & how the speed-up works"
+          href: articles/methods.html
 
 reference:
   - title: Ingestion & GWAS QC
